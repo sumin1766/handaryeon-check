@@ -7,6 +7,7 @@ import QRCode from "qrcode";
 import { toast } from "sonner";
 import { Plus, Trash2 } from "lucide-react";
 import { ChurchRegionFields, type ChurchRegion } from "@/components/church-region-fields";
+import { DenominationSelect } from "@/components/denomination-select";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -230,11 +231,7 @@ export function PreRegistrationSelfEditor({ initial }: { initial: PreRegistratio
           </label>
           <label className="space-y-1">
             <span className="text-sm font-medium">교단명 (선택)</span>
-            <Input
-              value={denomination}
-              onChange={(e) => setDenomination(e.target.value)}
-              maxLength={100}
-            />
+            <DenominationSelect value={denomination} onChange={setDenomination} />
           </label>
           <label className="space-y-1">
             <span className="text-sm font-medium">담당자명</span>

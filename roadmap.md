@@ -54,3 +54,7 @@
 - [x] Verify 390/1440 mocked guide/editor, authorization/limits, 178 main tests plus 12 isolated checks, automatic build OK.
 - [ ] Create public guide image bucket — blocked: public_buckets_blocked persists after reported workspace permission change and retries.
 - [ ] Verify real admin save/upload readback — blocked: no shared-password session; bucket unavailable, no operating writes allowed.
+
+# Apply denomination selector (no publishing)
+- [x] Replace free-text entry in intake and self-edit with the supplied 23 choices; preserve optional and legacy values without server/database changes.
+- [x] Verified 12 rule/regression tests, automatic build OK and 390/1440px live intake selection (23 choices, long names, other and clearing); no operational submission or publishing.

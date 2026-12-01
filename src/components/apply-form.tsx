@@ -45,6 +45,7 @@ import { TEST_SEASON_MAINTENANCE_MESSAGE } from "@/lib/test-season";
 import { Phone010Input } from "@/components/phone-010-input";
 import { AttendeeExcelBar } from "@/components/attendee-excel-bar";
 import { ChurchRegionFields, type ChurchRegion } from "@/components/church-region-fields";
+import { DenominationSelect } from "@/components/denomination-select";
 
 
 type LodgingType = "church" | "external" | "none";
@@ -367,12 +368,7 @@ export function ApplyForm({ showLookupLink = true }: { showLookupLink?: boolean 
           </label>
           <label className="space-y-1">
             <span className="text-sm font-medium">교단명 (선택)</span>
-            <Input
-              value={denomination}
-              onChange={(e) => setDenomination(e.target.value)}
-              maxLength={100}
-              placeholder="예: 예장합동 (선택 입력)"
-            />
+            <DenominationSelect value={denomination} onChange={setDenomination} />
           </label>
           <label className="space-y-1">
             <span className="text-sm font-medium">담당자명</span>
