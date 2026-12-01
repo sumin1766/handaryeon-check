@@ -36,3 +36,4 @@
 - Public guides use a server-only season table, admin-password-verified dedicated writes/uploads and a pure text parser; public object reads must not grant storage listing or client mutations.
 - Guide callouts parse their inner blocks through the shared safe parser; editor-only snapshot history stores text and selection so undo never changes persisted data.
 - Public intake and self-edit share denomination options and a selector that preserves legacy free-text values; this avoids divergent choices without changing stored submissions or server validation.
+- Admin basic-info edits (church/denomination/manager/phone) use a dedicated lock-wrapped server function that syncs churches only for source='pre' primary-or-sole registrations, with compensating rollback and a resolved zero-fee history row; this keeps reconfirm sync rules and additional-payment status unchanged without DB changes.

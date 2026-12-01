@@ -23,6 +23,7 @@ import { toast } from "sonner";
 import { krw, formatKst } from "@/lib/format";
 import { feeBreakdown, type CategoryFeeMap } from "@/lib/member-categories";
 import { FeeBreakdown } from "@/components/fee-breakdown";
+import { BasicInfoEditButton } from "@/components/pre-registration-basic-info-dialog";
 import { useAuthRole } from "@/lib/use-auth-role";
 import { getSessionPassword, setSessionPassword } from "@/lib/session-password";
 import { verifyPassword } from "@/lib/auth-config";
@@ -666,6 +667,7 @@ function DetailDialog({
               <div>제출: {formatKst(reg.created_at)}</div>
               <div>수정: {formatKst(reg.updated_at)}</div>
             </div>
+            <div><BasicInfoEditButton password={password} reg={reg} disabled={confirming || sending} /></div>
 
             <Card className="p-3 text-sm">
               <div className="font-medium mb-1">회비 내역</div>
