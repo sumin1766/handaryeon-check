@@ -49,6 +49,8 @@ import { useRegionStats } from "@/lib/use-region-stats";
 import { DuplicateChurchStat } from "@/components/duplicate-church-stat";
 import { resendPreRegistrationAlimtalk } from "@/lib/solapi-notification.functions";
 import { notificationLabel, resendWithConfirmation, type NotificationResult } from "@/lib/solapi-notification";
+import { useImwebOrders } from "@/lib/use-imweb-orders";
+import { ImwebPaymentDisplay } from "@/components/imweb-payment-display";
 
 export const Route = createFileRoute("/pre-registration-admin")({
   head: () => ({
@@ -191,6 +193,7 @@ function ReAuth({ onDone }: { onDone: (pw: string) => void }) {
 }
 
 function PreRegAdminContent({ password, onAuthLost }: { password: string; onAuthLost: () => void }) {
+  const imweb = useImwebOrders(password);
   const regionStats = useRegionStats();
   const list = useServerFn(listPreRegistrations);
   const setPaid = useServerFn(setPreRegistrationPaid);
@@ -350,6 +353,8 @@ function PreRegAdminContent({ password, onAuthLost }: { password: string; onAuth
 
 
       <Card className="p-3 flex flex-wrap items-center gap-2">
+        <span className="w-full text-xs text-muted-foreground">홈페이지 주문 마지막 동기화 {imweb.query.data?.syncedAt ? formatKst(imweb.query.data.syncedAt) : "-"}{imweb.sync.isPending ? " · 동기화 중…" : ""}</span>
+        {(imweb.query.error || imweb.sync.error) && <span role="alert" className="w-full text-xs text-destructive">{imweb.query.error?.message ?? imweb.sync.error?.message}</span>}
         <div className="relative flex-1 min-w-[220px]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
@@ -429,6 +434,8 @@ function PreRegAdminContent({ password, onAuthLost }: { password: string; onAuth
                     >
                       {r.paid ? "납부 완료" : "미납"}
                     </Button>
+                    <ImwebPaymentDisplay orders={(imweb.query.data?.rows ?? []).filter(o => o.registration_id === r.id)} fee={r.expected_fee}
+                      autoPaid={imweb.query.data?.autoPaymentRegistrationIds.includes(r.id) ?? false} />
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap text-muted-foreground">{formatKst(r.created_at)}</td>
                   <td className="px-3 py-2 whitespace-nowrap text-muted-foreground">{formatKst(r.updated_at)}</td>

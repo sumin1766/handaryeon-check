@@ -1,0 +1,418 @@
+import { useMemo, useState } from "react";
+import { Card } from "./ui/card";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { Badge } from "./ui/badge";
+import { Checkbox } from "./ui/checkbox";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "./ui/dialog";
+import { Search, RefreshCw, Link2, Send } from "lucide-react";
+import { formatKst, krw } from "@/lib/format";
+import {
+  isMissingRoster,
+  paymentLabel,
+  type OrderView,
+  type OrderRegistration,
+} from "@/lib/imweb-orders";
+
+type Preview = {
+  version: string;
+  count: number;
+  orderCount: number;
+  invalid: { order_no: string; church_name: string; reason: string }[];
+  templateReady: boolean;
+};
+export type OrdersViewProps = {
+  rows: OrderView[];
+  registrations: OrderRegistration[];
+  syncedAt: string | null;
+  templateReady: boolean;
+  admin: boolean;
+  loading: boolean;
+  syncing: boolean;
+  busy: boolean;
+  error: string | null;
+  onSync: () => void;
+  onLink: (orderNo: string, id: string | null) => Promise<void>;
+  onPreview: (includeSent: boolean) => Promise<Preview>;
+  onSend: (includeSent: boolean, version: string) => Promise<void>;
+};
+const shortTime = (v: string | null) => (v ? formatKst(v).slice(5, 16) : "-");
+export function ImwebOrdersView(props: OrdersViewProps) {
+  const [q, setQ] = useState(""),
+    [sort, setSort] = useState<"recent" | "name" | "status">("recent"),
+    [missing, setMissing] = useState(false),
+    [includeSent, setIncludeSent] = useState(false);
+  const [linkOrder, setLinkOrder] = useState<OrderView | null>(null),
+    [selectedId, setSelectedId] = useState(""),
+    [preview, setPreview] = useState<Preview | null>(null),
+    [pending, setPending] = useState(false),
+    [localError, setLocalError] = useState<string | null>(null);
+  const active = props.rows.filter((o) => o.status !== "CANCEL"),
+    cancelled = props.rows.length - active.length,
+    missingCount = active.filter(isMissingRoster).length;
+  const filtered = useMemo(
+    () =>
+      props.rows
+        .filter(
+          (o) =>
+            (!missing || isMissingRoster(o)) &&
+            [o.church_name, o.denomination, o.manager_name, o.manager_phone, o.order_no].some((s) =>
+              s.toLowerCase().includes(q.toLowerCase().trim()),
+            ),
+        )
+        .sort((a, b) =>
+          sort === "name"
+            ? a.church_name.localeCompare(b.church_name, "ko")
+            : sort === "status"
+              ? a.match_status.localeCompare(b.match_status)
+              : b.order_time.localeCompare(a.order_time),
+        ),
+    [props.rows, q, sort, missing],
+  );
+  const run = async (fn: () => Promise<void>) => {
+    setPending(true);
+    setLocalError(null);
+    try {
+      await fn();
+    } catch (e) {
+      setLocalError(e instanceof Error ? e.message : "처리 실패");
+    } finally {
+      setPending(false);
+    }
+  };
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold">홈페이지 신청 관리</h1>
+        <div className="flex items-center gap-3">
+          <span className="text-xs text-muted-foreground">
+            마지막 동기화 {props.syncedAt ? formatKst(props.syncedAt) : "-"}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={props.syncing || props.busy}
+            onClick={props.onSync}
+          >
+            <RefreshCw className={`h-4 w-4 ${props.syncing ? "animate-spin" : ""}`} />
+            동기화
+          </Button>
+        </div>
+      </div>
+      {(props.error || localError) && (
+        <p role="alert" className="text-sm text-destructive">
+          {localError || props.error}
+        </p>
+      )}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          [
+            "신청 주문",
+            `${active.length}건 · ${active.reduce((n, o) => n + o.quantity, 0)}명`,
+            krw(active.reduce((n, o) => n + o.total_price, 0)),
+          ],
+          ["명단 제출됨", `${active.filter((o) => o.match_status === "linked").length}건`, ""],
+          ["명단 미제출", `${missingCount}건`, ""],
+          [
+            "확인 필요 · 취소",
+            `${active.filter((o) => o.match_status === "review").length}건 · 취소 ${cancelled}건`,
+            "",
+          ],
+        ].map(([label, value, detail]) => (
+          <Card key={label} className="p-4">
+            <div className="text-sm text-muted-foreground">{label}</div>
+            <div className="mt-1 text-lg font-semibold">{value}</div>
+            {detail && <div className="text-sm text-muted-foreground">{detail}</div>}
+          </Card>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-56 flex-1">
+          <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+          <Input
+            className="pl-9"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="교회명 · 담당자 · 연락처 검색"
+          />
+        </div>
+        {(
+          [
+            ["recent", "제출 최신순"],
+            ["name", "교회명순"],
+            ["status", "상태순"],
+          ] as const
+        ).map(([key, label]) => (
+          <Button
+            key={key}
+            variant={sort === key ? "default" : "outline"}
+            size="sm"
+            onClick={() => setSort(key)}
+          >
+            {label}
+          </Button>
+        ))}
+        <Button
+          size="sm"
+          variant={missing ? "default" : "outline"}
+          onClick={() => setMissing(!missing)}
+        >
+          명단 미제출 {missingCount}
+        </Button>
+        {props.admin && (
+          <>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!props.templateReady || pending || props.busy || props.syncing}
+              onClick={() => void run(async () => setPreview(await props.onPreview(includeSent)))}
+            >
+              <Send className="h-4 w-4" />
+              명단 제출 안내 발송
+            </Button>
+            <label className="flex items-center gap-2 text-xs">
+              <Checkbox
+                checked={includeSent}
+                onCheckedChange={(v) => setIncludeSent(v === true)}
+                disabled={pending}
+              />
+              이미 보낸 곳 포함
+            </label>
+            {!props.templateReady && (
+              <span className="text-xs text-muted-foreground">템플릿 승인 대기</span>
+            )}
+          </>
+        )}
+      </div>
+      <Card className="overflow-x-auto">
+        <table className="w-full text-sm [&_td]:align-top">
+          <thead className="bg-muted/50 text-left">
+            <tr>
+              {[
+                "교회명",
+                "교단명",
+                "담당자",
+                "연락처",
+                "인원",
+                "확정 회비",
+                "숙박",
+                "상태",
+                "납부",
+                "제출",
+                "취소",
+              ].map((label) => (
+                <th key={label} className="whitespace-nowrap px-3 py-2 font-medium">
+                  {label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {props.loading && (
+              <tr>
+                <td colSpan={11} className="p-6 text-muted-foreground">
+                  불러오는 중…
+                </td>
+              </tr>
+            )}
+            {!props.loading && !filtered.length && (
+              <tr>
+                <td colSpan={11} className="p-6 text-muted-foreground">
+                  주문이 없습니다.
+                </td>
+              </tr>
+            )}
+            {filtered.map((o) => (
+              <tr
+                key={o.order_no}
+                className={`border-t ${o.status === "CANCEL" ? "bg-muted text-muted-foreground" : ""}`}
+              >
+                <td className="whitespace-nowrap px-3 py-3 font-medium">{o.church_name || "-"}</td>
+                <td className="px-3 py-3">{o.denomination || "-"}</td>
+                <td className="whitespace-nowrap px-3 py-3">{o.manager_name || "-"}</td>
+                <td className="whitespace-nowrap px-3 py-3">
+                  {o.manager_phone || "-"}
+                  {!/^010[0-9]{8}$/.test(o.manager_phone) && (
+                    <div className="text-xs text-destructive">번호 오류</div>
+                  )}
+                </td>
+                <td className="whitespace-nowrap px-3 py-3">{o.quantity}명</td>
+                <td className="whitespace-nowrap px-3 py-3">{krw(o.total_price)}</td>
+                <td className="whitespace-nowrap px-3 py-3">
+                  {o.prod_no.includes(15) && o.prod_no.includes(16)
+                    ? "숙박·비숙박"
+                    : o.prod_no.includes(15)
+                      ? "숙박"
+                      : "비숙박"}
+                </td>
+                <td className="px-3 py-3">
+                  <div className="flex flex-col items-start gap-1">
+                    <Badge
+                      variant="secondary"
+                      className={
+                        o.match_status === "linked"
+                          ? "bg-chart-2/15 text-chart-2"
+                          : o.match_status === "review"
+                            ? "bg-chart-3/15 text-chart-3"
+                            : "bg-muted text-muted-foreground"
+                      }
+                    >
+                      {o.match_status === "linked"
+                        ? "명단 제출됨"
+                        : o.match_status === "review"
+                          ? "확인 필요"
+                          : "명단 미제출"}
+                    </Badge>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={pending || props.busy || props.syncing}
+                      onClick={() => {
+                        setLinkOrder(o);
+                        setSelectedId(o.registration_id ?? "");
+                      }}
+                    >
+                      <Link2 className="h-3 w-3" />
+                      {o.registration_id ? "연결 변경" : "연결"}
+                    </Button>
+                    {o.notice && (
+                      <Badge
+                        variant={o.notice.status === "failed" ? "destructive" : "outline"}
+                        title={o.notice.reason ?? undefined}
+                      >
+                        {o.notice.status === "sent"
+                          ? `안내 발송됨 ${shortTime(o.notice.attempted_at)}`
+                          : o.notice.status === "sending"
+                            ? "발송 확인 중"
+                            : "실패"}
+                      </Badge>
+                    )}
+                  </div>
+                </td>
+                <td className="whitespace-nowrap px-3 py-3">
+                  <Badge variant="outline">{paymentLabel(o)}</Badge>
+                  {o.status === "STANDBY" && o.payment_time && (
+                    <div className="mt-1 text-xs text-muted-foreground">
+                      {shortTime(o.payment_time)}
+                    </div>
+                  )}
+                </td>
+                <td className="whitespace-nowrap px-3 py-3 text-xs text-muted-foreground">
+                  {formatKst(o.order_time)}
+                </td>
+                <td className={`px-3 py-3 ${o.status === "CANCEL" ? "text-destructive" : ""}`}>
+                  <Checkbox
+                    checked={o.status === "CANCEL"}
+                    disabled
+                    aria-label={`${o.church_name} 취소 여부`}
+                  />
+                  {o.status === "CANCEL" && <div className="text-xs text-destructive">취소</div>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Card>
+      <Dialog
+        open={!!linkOrder}
+        onOpenChange={(open) => {
+          if (!open && !pending) setLinkOrder(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{linkOrder?.church_name} 접수 연결</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2">
+            <label htmlFor="order-registration" className="text-sm">
+              사전접수
+            </label>
+            <select
+              id="order-registration"
+              className="w-full rounded-md border border-input bg-background p-2 text-sm"
+              value={selectedId}
+              onChange={(e) => setSelectedId(e.target.value)}
+              disabled={pending}
+            >
+              <option value="">연결 해제</option>
+              {[
+                ...(linkOrder?.candidates ?? []),
+                ...props.registrations.filter(
+                  (r) => !linkOrder?.candidates.some((c) => c.id === r.id),
+                ),
+              ].map((r) => (
+                <option key={r.id} value={r.id}>
+                  {linkOrder?.candidates.some((c) => c.id === r.id) ? "후보 · " : ""}
+                  {r.church_name} · {r.manager_name} · {r.manager_phone}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-muted-foreground">
+              {selectedId ? "선택한 접수에 연결합니다." : "연결 해제 후 자동 연결하지 않습니다."}
+            </p>
+            {localError && <p className="text-sm text-destructive">{localError}</p>}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" disabled={pending} onClick={() => setLinkOrder(null)}>
+              닫기
+            </Button>
+            <Button
+              disabled={pending}
+              onClick={() =>
+                void run(async () => {
+                  if (!linkOrder) return;
+                  await props.onLink(linkOrder.order_no, selectedId || null);
+                  setLinkOrder(null);
+                })
+              }
+            >
+              연결 저장
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={!!preview}
+        onOpenChange={(open) => {
+          if (!open && !pending) setPreview(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>명단 제출 안내 발송 확인</DialogTitle>
+          </DialogHeader>
+          <p>
+            {preview?.orderCount ?? 0}건 · 연락처 중복 제외 {preview?.count ?? 0}곳, 예상 발송{" "}
+            {preview?.count ?? 0}건
+          </p>
+          <p className="text-sm text-muted-foreground">
+            {includeSent ? "이미 보낸 곳 포함" : "처음 발송하는 곳만"} · 대체문자 없음
+          </p>
+          {preview?.invalid.map((o) => (
+            <p key={o.order_no} className="text-sm text-destructive">
+              {o.church_name} · 번호 오류
+            </p>
+          ))}
+          {localError && <p className="text-sm text-destructive">{localError}</p>}
+          <DialogFooter>
+            <Button variant="outline" disabled={pending} onClick={() => setPreview(null)}>
+              취소
+            </Button>
+            <Button
+              disabled={pending || !preview?.count || !preview.templateReady}
+              onClick={() =>
+                void run(async () => {
+                  if (!preview) return;
+                  await props.onSend(includeSent, preview.version);
+                  setPreview(null);
+                })
+              }
+            >
+              {pending ? "발송 중…" : "확인 후 발송"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

@@ -17,6 +17,7 @@ export const DEFAULT_NAV_ORDER: string[] = [
   "/",
   "/pre-registration",
   "/pre-registration-admin",
+  "/homepage-orders",
   "/intake-sheet",
   "/registry",
   "/onsite",

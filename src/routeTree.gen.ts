@@ -15,6 +15,7 @@ import { Route as ApplyRouteImport } from './routes/apply'
 import { Route as ApplyFormRouteImport } from './routes/apply-form'
 import { Route as BathCouponsRouteImport } from './routes/bath-coupons'
 import { Route as GuideRouteImport } from './routes/guide'
+import { Route as HomepageOrdersRouteImport } from './routes/homepage-orders'
 import { Route as IntakeSheetRouteImport } from './routes/intake-sheet'
 import { Route as LodgingsRouteImport } from './routes/lodgings'
 import { Route as McpRouteImport } from './routes/mcp'
@@ -62,6 +63,11 @@ const BathCouponsRoute = BathCouponsRouteImport.update({
 const GuideRoute = GuideRouteImport.update({
   id: '/guide',
   path: '/guide',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HomepageOrdersRoute = HomepageOrdersRouteImport.update({
+  id: '/homepage-orders',
+  path: '/homepage-orders',
   getParentRoute: () => rootRouteImport,
 } as any)
 const IntakeSheetRoute = IntakeSheetRouteImport.update({
@@ -163,6 +169,7 @@ export interface FileRoutesByFullPath {
   '/apply-form': typeof ApplyFormRoute
   '/bath-coupons': typeof BathCouponsRoute
   '/guide': typeof GuideRoute
+  '/homepage-orders': typeof HomepageOrdersRoute
   '/intake-sheet': typeof IntakeSheetRoute
   '/lodgings': typeof LodgingsRoute
   '/mcp': typeof McpRoute
@@ -189,6 +196,7 @@ export interface FileRoutesByTo {
   '/apply-form': typeof ApplyFormRoute
   '/bath-coupons': typeof BathCouponsRoute
   '/guide': typeof GuideRoute
+  '/homepage-orders': typeof HomepageOrdersRoute
   '/intake-sheet': typeof IntakeSheetRoute
   '/lodgings': typeof LodgingsRoute
   '/mcp': typeof McpRoute
@@ -216,6 +224,7 @@ export interface FileRoutesById {
   '/apply-form': typeof ApplyFormRoute
   '/bath-coupons': typeof BathCouponsRoute
   '/guide': typeof GuideRoute
+  '/homepage-orders': typeof HomepageOrdersRoute
   '/intake-sheet': typeof IntakeSheetRoute
   '/lodgings': typeof LodgingsRoute
   '/mcp': typeof McpRoute
@@ -244,6 +253,7 @@ export interface FileRouteTypes {
     | '/apply-form'
     | '/bath-coupons'
     | '/guide'
+    | '/homepage-orders'
     | '/intake-sheet'
     | '/lodgings'
     | '/mcp'
@@ -270,6 +280,7 @@ export interface FileRouteTypes {
     | '/apply-form'
     | '/bath-coupons'
     | '/guide'
+    | '/homepage-orders'
     | '/intake-sheet'
     | '/lodgings'
     | '/mcp'
@@ -296,6 +307,7 @@ export interface FileRouteTypes {
     | '/apply-form'
     | '/bath-coupons'
     | '/guide'
+    | '/homepage-orders'
     | '/intake-sheet'
     | '/lodgings'
     | '/mcp'
@@ -323,6 +335,7 @@ export interface RootRouteChildren {
   ApplyFormRoute: typeof ApplyFormRoute
   BathCouponsRoute: typeof BathCouponsRoute
   GuideRoute: typeof GuideRoute
+  HomepageOrdersRoute: typeof HomepageOrdersRoute
   IntakeSheetRoute: typeof IntakeSheetRoute
   LodgingsRoute: typeof LodgingsRoute
   McpRoute: typeof McpRoute
@@ -385,6 +398,13 @@ declare module '@tanstack/react-router' {
       path: '/guide'
       fullPath: '/guide'
       preLoaderRoute: typeof GuideRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/homepage-orders': {
+      id: '/homepage-orders'
+      path: '/homepage-orders'
+      fullPath: '/homepage-orders'
+      preLoaderRoute: typeof HomepageOrdersRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/intake-sheet': {
@@ -523,6 +543,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApplyFormRoute: ApplyFormRoute,
   BathCouponsRoute: BathCouponsRoute,
   GuideRoute: GuideRoute,
+  HomepageOrdersRoute: HomepageOrdersRoute,
   IntakeSheetRoute: IntakeSheetRoute,
   LodgingsRoute: LodgingsRoute,
   McpRoute: McpRoute,

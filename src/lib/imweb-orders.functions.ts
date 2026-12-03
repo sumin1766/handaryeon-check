@@ -1,0 +1,58 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import {
+  authorizeImweb,
+  imwebDashboard,
+  syncImweb,
+  linkImwebOrder,
+  rosterPreview,
+  sendRosterNotices,
+} from "./imweb-orders.server";
+const auth = z.object({ password: z.string().default("") });
+export const getImwebOrders = createServerFn({ method: "POST" })
+  .inputValidator((v: unknown) => auth.strict().parse(v))
+  .handler(async ({ data }) => {
+    const { db, seasonId } = await authorizeImweb(data.password);
+    return imwebDashboard(db, seasonId);
+  });
+export const syncImwebOrders = createServerFn({ method: "POST" })
+  .inputValidator((v: unknown) => auth.extend({ onlyIfStale: z.boolean() }).strict().parse(v))
+  .handler(async ({ data }) => {
+    const { db, seasonId } = await authorizeImweb(data.password);
+    return syncImweb(db, seasonId, data.onlyIfStale);
+  });
+export const setImwebOrderLink = createServerFn({ method: "POST" })
+  .inputValidator((v: unknown) =>
+    auth
+      .extend({ orderNo: z.string().min(1).max(80), registrationId: z.string().uuid().nullable() })
+      .strict()
+      .parse(v),
+  )
+  .handler(async ({ data }) => {
+    const { db, seasonId } = await authorizeImweb(data.password);
+    return linkImwebOrder(db, seasonId, data.orderNo, data.registrationId);
+  });
+export const previewRosterNotices = createServerFn({ method: "POST" })
+  .inputValidator((v: unknown) => auth.extend({ includeSent: z.boolean() }).strict().parse(v))
+  .handler(async ({ data }) => {
+    const { db, seasonId } = await authorizeImweb(data.password, true);
+    const p = await rosterPreview(db, seasonId, data.includeSent);
+    return {
+      version: p.version,
+      count: p.count,
+      orderCount: p.orderCount,
+      invalid: p.invalid,
+      templateReady: p.templateReady,
+    };
+  });
+export const sendImwebRosterNotices = createServerFn({ method: "POST" })
+  .inputValidator((v: unknown) =>
+    auth
+      .extend({ includeSent: z.boolean(), version: z.string().regex(/^[a-f0-9]{64}$/) })
+      .strict()
+      .parse(v),
+  )
+  .handler(async ({ data }) => {
+    const { db, seasonId } = await authorizeImweb(data.password, true);
+    return sendRosterNotices(db, seasonId, data.includeSent, data.version);
+  });

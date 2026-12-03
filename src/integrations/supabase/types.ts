@@ -18,9 +18,9 @@ export type Database = {
         Row: {
           apply_block_message: string | null
           apply_blocked: boolean
-          apply_form_notices: Json
+          apply_form_notices: NonNullable<Json>
           bath_unit_price: number
-          category_fees: Json
+          category_fees: NonNullable<Json>
           created_at: string
           dashboard_section_order: string[]
           lodging_manual_order: boolean
@@ -31,14 +31,15 @@ export type Database = {
           season_id: string
           segue_fee_enabled: boolean
           segue_member_fee: number
-          settings_card_order: Json
+          settings_card_order: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           apply_block_message?: string | null
           apply_blocked?: boolean
-          apply_form_notices?: Json
+          apply_form_notices?: NonNullable<Json>
           bath_unit_price?: number
-          category_fees?: Json
+          category_fees?: NonNullable<Json>
           created_at?: string
           dashboard_section_order?: string[]
           lodging_manual_order?: boolean
@@ -49,14 +50,14 @@ export type Database = {
           season_id: string
           segue_fee_enabled?: boolean
           segue_member_fee?: number
-          settings_card_order?: Json
+          settings_card_order?: NonNullable<Json>
         }
         Update: {
           apply_block_message?: string | null
           apply_blocked?: boolean
-          apply_form_notices?: Json
+          apply_form_notices?: NonNullable<Json>
           bath_unit_price?: number
-          category_fees?: Json
+          category_fees?: NonNullable<Json>
           created_at?: string
           dashboard_section_order?: string[]
           lodging_manual_order?: boolean
@@ -67,7 +68,7 @@ export type Database = {
           season_id?: string
           segue_fee_enabled?: boolean
           segue_member_fee?: number
-          settings_card_order?: Json
+          settings_card_order?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -87,6 +88,7 @@ export type Database = {
           updated_at: string
           user_password_hash: string
         }
+        ComputedFields: never
         Insert: {
           admin_password_hash: string
           id?: number
@@ -117,6 +119,7 @@ export type Database = {
           transfer_at: string | null
           weekday: string | null
         }
+        ComputedFields: never
         Insert: {
           amount?: number
           cash_at?: string | null
@@ -166,6 +169,7 @@ export type Database = {
           transfer_at: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount?: number
           cash_at?: string | null
@@ -216,6 +220,7 @@ export type Database = {
           season_id: string
           source: string
         }
+        ComputedFields: never
         Insert: {
           actual_count?: number | null
           checked_in_at?: string | null
@@ -272,6 +277,7 @@ export type Database = {
           note: string | null
           season_id: string
         }
+        ComputedFields: never
         Insert: {
           church_a_id: string
           church_b_id: string
@@ -290,6 +296,222 @@ export type Database = {
         }
         Relationships: []
       }
+      imweb_auto_payment_log: {
+        Row: {
+          amount: number
+          id: string
+          paid_at: string
+          pre_registration_id: string
+          season_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          id?: string
+          paid_at?: string
+          pre_registration_id: string
+          season_id: string
+        }
+        Update: {
+          amount?: number
+          id?: string
+          paid_at?: string
+          pre_registration_id?: string
+          season_id?: string
+        }
+        Relationships: []
+      }
+      imweb_operation_locks: {
+        Row: {
+          owner: string
+          resource_key: string
+          started_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          owner: string
+          resource_key: string
+          started_at?: string
+        }
+        Update: {
+          owner?: string
+          resource_key?: string
+          started_at?: string
+        }
+        Relationships: []
+      }
+      imweb_order_links: {
+        Row: {
+          manual: boolean
+          order_no: string
+          pre_registration_id: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          manual?: boolean
+          order_no: string
+          pre_registration_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          manual?: boolean
+          order_no?: string
+          pre_registration_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "imweb_order_links_order_no_fkey"
+            columns: ["order_no"]
+            isOneToOne: true
+            referencedRelation: "imweb_orders"
+            referencedColumns: ["order_no"]
+          },
+        ]
+      }
+      imweb_orders: {
+        Row: {
+          church_name: string
+          denomination: string
+          manager_name: string
+          manager_phone: string
+          order_no: string
+          order_time: string
+          pay_type: string
+          payment_time: string | null
+          prod_no: number[]
+          quantity: number
+          season_id: string
+          status: string
+          synced_at: string
+          total_price: number
+        }
+        ComputedFields: never
+        Insert: {
+          church_name?: string
+          denomination?: string
+          manager_name?: string
+          manager_phone?: string
+          order_no: string
+          order_time: string
+          pay_type: string
+          payment_time?: string | null
+          prod_no: number[]
+          quantity?: number
+          season_id: string
+          status: string
+          synced_at: string
+          total_price?: number
+        }
+        Update: {
+          church_name?: string
+          denomination?: string
+          manager_name?: string
+          manager_phone?: string
+          order_no?: string
+          order_time?: string
+          pay_type?: string
+          payment_time?: string | null
+          prod_no?: number[]
+          quantity?: number
+          season_id?: string
+          status?: string
+          synced_at?: string
+          total_price?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "imweb_orders_season_id_fkey"
+            columns: ["season_id"]
+            isOneToOne: false
+            referencedRelation: "seasons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      imweb_roster_attempts: {
+        Row: {
+          attempted_at: string
+          id: string
+          message_id: string | null
+          order_no: string
+          reason: string | null
+          recipient_hash: string
+          season_id: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempted_at?: string
+          id?: string
+          message_id?: string | null
+          order_no: string
+          reason?: string | null
+          recipient_hash: string
+          season_id: string
+          status: string
+        }
+        Update: {
+          attempted_at?: string
+          id?: string
+          message_id?: string | null
+          order_no?: string
+          reason?: string | null
+          recipient_hash?: string
+          season_id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "imweb_roster_attempts_order_no_fkey"
+            columns: ["order_no"]
+            isOneToOne: false
+            referencedRelation: "imweb_orders"
+            referencedColumns: ["order_no"]
+          },
+        ]
+      }
+      imweb_roster_config: {
+        Row: {
+          id: number
+          template_approved: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          id?: number
+          template_approved?: boolean
+        }
+        Update: {
+          id?: number
+          template_approved?: boolean
+        }
+        Relationships: []
+      }
+      imweb_sync_state: {
+        Row: {
+          season_id: string
+          synced_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          season_id: string
+          synced_at?: string | null
+        }
+        Update: {
+          season_id?: string
+          synced_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "imweb_sync_state_season_id_fkey"
+            columns: ["season_id"]
+            isOneToOne: true
+            referencedRelation: "seasons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lodgings: {
         Row: {
           active: boolean
@@ -304,6 +526,7 @@ export type Database = {
           season_id: string
           sort_order: number
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           building: string
@@ -348,6 +571,7 @@ export type Database = {
           id: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           api_key?: string | null
           backup_api_key?: string | null
@@ -377,6 +601,7 @@ export type Database = {
           note: string | null
           pre_registration_id: string | null
         }
+        ComputedFields: never
         Insert: {
           age_group: string
           church_id: string
@@ -434,6 +659,7 @@ export type Database = {
           purpose: string | null
           season_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -459,20 +685,21 @@ export type Database = {
           before_count: number
           change_type: string
           created_at: string
-          details: Json
+          details: NonNullable<Json>
           fee_delta: number
           id: string
           note: string | null
           pre_registration_id: string
           resolved: boolean
         }
+        ComputedFields: never
         Insert: {
           actor?: string | null
           after_count?: number
           before_count?: number
           change_type: string
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           fee_delta?: number
           id?: string
           note?: string | null
@@ -485,7 +712,7 @@ export type Database = {
           before_count?: number
           change_type?: string
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           fee_delta?: number
           id?: string
           note?: string | null
@@ -513,6 +740,7 @@ export type Database = {
           phone: string | null
           pre_registration_id: string
         }
+        ComputedFields: never
         Insert: {
           category?: string
           created_at?: string
@@ -561,6 +789,7 @@ export type Database = {
           pre_registration_id: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           attempted_at?: string
           automatic: boolean
@@ -596,6 +825,7 @@ export type Database = {
           success_at: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           attempted_at?: string | null
           automatic_attempted?: boolean
@@ -644,6 +874,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           access_token?: string
           applied_at?: string | null
@@ -706,17 +937,18 @@ export type Database = {
       receipt_layout: {
         Row: {
           id: number
-          layout: Json
+          layout: NonNullable<Json>
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           id?: number
-          layout?: Json
+          layout?: NonNullable<Json>
           updated_at?: string
         }
         Update: {
           id?: number
-          layout?: Json
+          layout?: NonNullable<Json>
           updated_at?: string
         }
         Relationships: []
@@ -727,6 +959,7 @@ export type Database = {
           resource_key: string
           started_at: string
         }
+        ComputedFields: never
         Insert: {
           owner: string
           resource_key: string
@@ -748,8 +981,9 @@ export type Database = {
           manager_name: string | null
           original_status: string
           season_id: string
-          snapshot: Json
+          snapshot: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           church_name?: string
           deleted_at?: string
@@ -758,7 +992,7 @@ export type Database = {
           manager_name?: string | null
           original_status: string
           season_id: string
-          snapshot: Json
+          snapshot: NonNullable<Json>
         }
         Update: {
           church_name?: string
@@ -768,7 +1002,7 @@ export type Database = {
           manager_name?: string | null
           original_status?: string
           season_id?: string
-          snapshot?: Json
+          snapshot?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -778,6 +1012,7 @@ export type Database = {
           season_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           body?: string
           season_id: string
@@ -807,6 +1042,7 @@ export type Database = {
           name: string
           start_date: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           end_date?: string | null
@@ -834,6 +1070,7 @@ export type Database = {
           season_id: string
           to_church_id: string
         }
+        ComputedFields: never
         Insert: {
           from_church_id: string
           id?: string
@@ -866,6 +1103,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      claim_imweb_operation: {
+        Args: { p_key: string; p_owner: string }
+        Returns: boolean
+      }
       claim_pre_registration_notification: {
         Args: { p_automatic: boolean; p_id: string; p_lock: string }
         Returns: boolean
@@ -877,6 +1118,15 @@ export type Database = {
           p_target_church?: string
         }
         Returns: boolean
+      }
+      commit_imweb_sync: {
+        Args: {
+          p_links: Json
+          p_orders: Json
+          p_season: string
+          p_time: string
+        }
+        Returns: undefined
       }
       finish_pre_registration_notification: {
         Args: {
@@ -894,7 +1144,7 @@ export type Database = {
         Args: { p_owner: string }
         Returns: number
       }
-      gen_pre_reg_token: { Args: never; Returns: string }
+      gen_pre_reg_token: { Args: Record<PropertyKey, never>; Returns: string }
       ocr_backup_key_update: {
         Args: { current_admin: string; new_key: string }
         Returns: Json
@@ -907,7 +1157,11 @@ export type Database = {
         }
         Returns: Json
       }
-      ocr_status: { Args: never; Returns: Json }
+      ocr_status: { Args: Record<PropertyKey, never>; Returns: Json }
+      release_imweb_operation: {
+        Args: { p_key: string; p_owner: string }
+        Returns: undefined
+      }
       release_registration_operation: {
         Args: { p_owner: string }
         Returns: undefined
@@ -917,7 +1171,7 @@ export type Database = {
         Returns: Json
       }
       stale_registration_operation_locks: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           owner: string
           resource_keys: string[]

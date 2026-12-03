@@ -1,0 +1,640 @@
+import { setResponseStatus } from "@tanstack/react-start/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database, Json } from "@/integrations/supabase/types";
+import {
+  matchOrder,
+  rosterTargets,
+  autoPaidCandidates,
+  digitsOnly,
+  type ImwebOrder,
+  type OrderRegistration,
+  type OrderView,
+  type OrderLink,
+  type RosterAttempt,
+} from "./imweb-orders";
+import { parseCategoryFees, sumCategoryFees } from "./member-categories";
+import { personToMember } from "./change-diff";
+import { readSolapiConfig, solapiAuthorization } from "./solapi-notification.server";
+
+type DB = SupabaseClient<Database>;
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): Obj =>
+  v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {};
+const array = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const str = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v) : "");
+const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+const timestamp = (v: unknown): string | null =>
+  num(v) > 0 ? new Date(num(v) * 1000).toISOString() : null;
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+function checked<T>(result: { data: T; error: unknown }, message: string): T {
+  if (result.error) throw new Error(message);
+  return result.data;
+}
+
+export async function authorizeImweb(password: string | undefined, adminOnly = false) {
+  if (!password) {
+    setResponseStatus(401);
+    throw new Error("접근 권한이 없습니다.");
+  }
+  const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
+  const { data: role, error } = await db.rpc("verify_password", { p: password });
+  if (error) {
+    setResponseStatus(500);
+    throw new Error("권한 확인에 실패했습니다.");
+  }
+  if (role !== "admin" && (adminOnly || role !== "staff")) {
+    setResponseStatus(401);
+    throw new Error("접근 권한이 없습니다.");
+  }
+  const season = checked(
+    await db
+      .from("seasons")
+      .select("id")
+      .eq("is_active", true)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    "활성 시즌 조회 실패",
+  );
+  if (!season) throw new Error("활성 시즌이 없습니다.");
+  return { db, seasonId: season.id };
+}
+async function readOrders(db: DB, seasonId: string): Promise<ImwebOrder[]> {
+  const rows: ImwebOrder[] = [];
+  for (let offset = 0; ; offset += 1000) {
+    const page =
+      checked(
+        await db
+          .from("imweb_orders")
+          .select("*")
+          .eq("season_id", seasonId)
+          .order("order_time", { ascending: false })
+          .order("order_no")
+          .range(offset, offset + 999),
+        "주문 사본 조회 실패",
+      ) ?? [];
+    rows.push(...page);
+    if (page.length < 1000) return rows;
+  }
+}
+async function readRegistrations(db: DB, seasonId: string): Promise<OrderRegistration[]> {
+  const raw: {
+    id: string;
+    manager_name: string;
+    manager_phone: string;
+    church_name: string;
+    expected_fee: number;
+    paid: boolean;
+    status: string;
+    church_id: string | null;
+  }[] = [];
+  for (let offset = 0; ; offset += 1000) {
+    const page =
+      checked(
+        await db
+          .from("pre_registrations")
+          .select("id,manager_name,manager_phone,church_name,expected_fee,paid,status,church_id")
+          .eq("season_id", seasonId)
+          .order("id")
+          .range(offset, offset + 999),
+        "접수 조회 실패",
+      ) ?? [];
+    raw.push(...page);
+    if (page.length < 1000) break;
+  }
+  const settings = checked(
+    await db
+      .from("app_settings")
+      .select("pre_reg_fee,category_fees")
+      .eq("season_id", seasonId)
+      .maybeSingle(),
+    "회비 기준 조회 실패",
+  );
+  const fees = parseCategoryFees(settings?.category_fees),
+    categories = new Map<string, string[]>();
+  const applied = raw.filter((r) => r.status === "applied" && r.church_id).map((r) => r.id);
+  for (let i = 0; i < applied.length; i += 100)
+    for (let offset = 0; ; offset += 1000) {
+      const ps =
+        checked(
+          await db
+            .from("people")
+            .select("pre_registration_id,name,gender,age_group,lodging,note")
+            .in("pre_registration_id", applied.slice(i, i + 100))
+            .order("id")
+            .range(offset, offset + 999),
+          "운영 회비 조회 실패",
+        ) ?? [];
+      for (const p of ps)
+        if (p.pre_registration_id) {
+          const cs = categories.get(p.pre_registration_id) ?? [];
+          cs.push(personToMember(p).category);
+          categories.set(p.pre_registration_id, cs);
+        }
+      if (ps.length < 1000) break;
+    }
+  return raw.map((r) => ({
+    id: r.id,
+    manager_name: r.manager_name,
+    manager_phone: r.manager_phone,
+    church_name: r.church_name,
+    paid: r.paid,
+    expected_fee:
+      r.status === "applied" && r.church_id
+        ? sumCategoryFees(categories.get(r.id) ?? [], fees, settings?.pre_reg_fee ?? 0)
+        : r.expected_fee,
+  }));
+}
+async function readLinks(db: DB, orderNos: string[]): Promise<OrderLink[]> {
+  const links: OrderLink[] = [];
+  for (let i = 0; i < orderNos.length; i += 100)
+    links.push(
+      ...(checked(
+        await db
+          .from("imweb_order_links")
+          .select("order_no,pre_registration_id,manual")
+          .in("order_no", orderNos.slice(i, i + 100)),
+        "연결 조회 실패",
+      ) ?? []),
+    );
+  return links;
+}
+async function readAttempts(db: DB, seasonId: string) {
+  const rows: (RosterAttempt & { recipient_hash: string })[] = [];
+  for (let offset = 0; ; offset += 1000) {
+    const page =
+      checked(
+        await db
+          .from("imweb_roster_attempts")
+          .select("order_no,attempted_at,status,reason,message_id,recipient_hash")
+          .eq("season_id", seasonId)
+          .order("attempted_at", { ascending: false })
+          .order("id")
+          .range(offset, offset + 999),
+        "발송 기록 조회 실패",
+      ) ?? [];
+    rows.push(...page);
+    if (page.length < 1000) return rows;
+  }
+}
+export async function imwebDashboard(db: DB, seasonId: string) {
+  const [orders, registrations, attempts, state, config, autoLog] = await Promise.all([
+    readOrders(db, seasonId),
+    readRegistrations(db, seasonId),
+    readAttempts(db, seasonId),
+    db.from("imweb_sync_state").select("synced_at").eq("season_id", seasonId).maybeSingle(),
+    db.from("imweb_roster_config").select("template_approved").eq("id", 1).maybeSingle(),
+    db
+      .from("imweb_auto_payment_log")
+      .select("pre_registration_id")
+      .eq("season_id", seasonId)
+      .order("paid_at", { ascending: false })
+      .limit(1000),
+  ]);
+  const links = await readLinks(
+    db,
+    orders.map((o) => o.order_no),
+  );
+  const rows: OrderView[] = orders.map((o) => {
+    const attempt = attempts.find((a) => a.order_no === o.order_no);
+    return {
+      ...o,
+      ...matchOrder(
+        o,
+        registrations,
+        links.find((l) => l.order_no === o.order_no),
+      ),
+      notice: attempt
+        ? {
+            order_no: attempt.order_no,
+            attempted_at: attempt.attempted_at,
+            status: attempt.status,
+            reason: attempt.reason,
+            message_id: attempt.message_id,
+          }
+        : null,
+    };
+  });
+  const cfg = readSolapiConfig();
+  const templateReady =
+    !!process.env["SOLAPI_TEMPLATE_ID_ROSTER"]?.trim() &&
+    !!checked(config, "템플릿 상태 조회 실패")?.template_approved &&
+    !!cfg.apiKey &&
+    !!cfg.apiSecret &&
+    !!cfg.pfId;
+  return {
+    seasonId,
+    rows,
+    registrations,
+    syncedAt: checked(state, "동기화 시각 조회 실패")?.synced_at ?? null,
+    templateReady,
+    autoPaymentRegistrationIds: (checked(autoLog, "자동 납부 기록 조회 실패") ?? []).map(
+      (r) => r.pre_registration_id,
+    ),
+    autoPaidExpected: autoPaidCandidates(rows, registrations).length,
+    reviewCount: rows.filter((o) => o.status !== "CANCEL" && o.match_status === "review").length,
+  };
+}
+async function requestImweb(path: string, token = "", params: Record<string, string> = {}) {
+  const url = new URL(`https://api.imweb.me/v2/${path}`);
+  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: "GET",
+      redirect: "manual",
+      signal: AbortSignal.timeout(15000),
+      headers: token ? { "ACCESS-TOKEN": token } : {},
+    });
+  } catch {
+    throw new Error("아임웹 응답이 지연되거나 연결에 실패했습니다. 기존 사본은 유지됩니다.");
+  }
+  if (!response.ok)
+    throw new Error(`아임웹 조회 실패 (${response.status}). 기존 사본은 유지됩니다.`);
+  let body: Obj;
+  try {
+    body = obj(await response.json());
+  } catch {
+    throw new Error("아임웹 응답을 확인하지 못했습니다. 기존 사본은 유지됩니다.");
+  }
+  if (num(body["code"]) !== 200)
+    throw new Error("아임웹 조회가 거절되었습니다. 기존 사본은 유지됩니다.");
+  return body;
+}
+function formValue(raw: Obj, title: string) {
+  const field = array(raw["form"])
+    .map(obj)
+    .find((f) => str(f["title"]).replace(/\s/g, "") === title.replace(/\s/g, ""));
+  return field ? str(field["value"]).trim() : "";
+}
+function productGroups(body: Obj) {
+  const data = body["data"];
+  return (Array.isArray(data) ? data : Object.values(obj(data))).map(obj);
+}
+
+export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean) {
+  const owner = crypto.randomUUID(),
+    key = "imweb-sync";
+  const claimed = checked(
+    await db.rpc("claim_imweb_operation", { p_key: key, p_owner: owner }),
+    "동기화 잠금 실패",
+  );
+  if (!claimed) return { busy: true, message: "처리 중입니다." };
+  try {
+    const state = checked(
+      await db.from("imweb_sync_state").select("synced_at").eq("season_id", seasonId).maybeSingle(),
+      "동기화 상태 조회 실패",
+    );
+    if (onlyIfStale && state?.synced_at && Date.now() - Date.parse(state.synced_at) <= 600000)
+      return { busy: false, message: "최근 동기화 사본을 사용합니다." };
+    const apiKey = process.env["IMWEB_API_KEY"]?.trim(),
+      secret = process.env["IMWEB_API_SECRET"]?.trim();
+    if (!apiKey || !secret) throw new Error("아임웹 인증값이 설정되지 않았습니다.");
+    const auth = await requestImweb("auth", "", { key: apiKey, secret });
+    const token = str(auth["access_token"]);
+    if (!token) throw new Error("아임웹 인증에 실패했습니다.");
+    await sleep(1050);
+    const body = await requestImweb("shop/orders", token, { offset: "0", limit: "100" });
+    const data = obj(body["data"]),
+      rawOrders = array(data["list"]).map(obj),
+      pagination = obj(data["pagenation"]);
+    if (!Array.isArray(data["list"]) || num(pagination["data_count"]) > rawOrders.length)
+      throw new Error(
+        "주문 목록이 한 페이지를 초과했습니다. 누락 방지를 위해 동기화를 중단했습니다. 기존 사본은 유지됩니다.",
+      );
+    const [old, regs] = await Promise.all([
+      readOrders(db, seasonId),
+      readRegistrations(db, seasonId),
+    ]);
+    const saved = new Map(old.map((o) => [o.order_no, o])),
+      pending: ImwebOrder[] = [];
+    const now = new Date().toISOString();
+    let lastDetail = 0;
+    for (const raw of rawOrders) {
+      const orderNo = str(raw["order_no"]);
+      if (!orderNo) throw new Error("주문번호가 없는 응답입니다.");
+      const payment = obj(raw["payment"]),
+        existing = saved.get(orderNo),
+        total = num(payment["total_price"]);
+      // The actual v2 list currently omits status. Never skip a status read in that case.
+      const needsDetail =
+        !existing ||
+        !raw["status"] ||
+        str(raw["status"]) !== existing.status ||
+        total !== existing.total_price;
+      let order = existing;
+      if (needsDetail) {
+        await sleep(Math.max(0, 260 - (Date.now() - lastDetail)));
+        lastDetail = Date.now();
+        const groups = productGroups(
+          await requestImweb(`shop/orders/${encodeURIComponent(orderNo)}/prod-orders`, token),
+        );
+        const allItems = groups.flatMap((g) => array(g["items"]).map(obj));
+        const items = allItems.filter((i) => [15, 16].includes(num(i["prod_no"])));
+        if (!items.length) continue;
+        const statuses = [
+          ...new Set(
+            groups
+              .filter((g) =>
+                array(g["items"])
+                  .map(obj)
+                  .some((i) => [15, 16].includes(num(i["prod_no"]))),
+              )
+              .map((g) => str(g["status"])),
+          ),
+        ];
+        const status =
+          str(raw["status"]) ||
+          (statuses.length === 1
+            ? (statuses[0] ?? "")
+            : statuses.includes("CANCEL")
+              ? "PARTIAL_CANCEL"
+              : "REVIEW");
+        const orderTime = timestamp(raw["order_time"]);
+        if (!orderTime || !status || !Number.isSafeInteger(total) || total < 0)
+          throw new Error("주문 금액·상태·시각 확인이 필요합니다.");
+        order = {
+          order_no: orderNo,
+          season_id: seasonId,
+          order_time: orderTime,
+          status: allItems.length !== items.length ? "MIXED_PRODUCTS" : status,
+          pay_type: str(payment["pay_type"]),
+          payment_time: timestamp(payment["payment_time"]),
+          total_price: total,
+          prod_no: [...new Set(items.map((i) => num(i["prod_no"])))],
+          quantity: items.reduce((n, i) => n + num(obj(i["payment"])["count"]), 0),
+          church_name: formValue(raw, "교회이름"),
+          denomination: formValue(raw, "교단") || formValue(raw, "교단명"),
+          manager_name: formValue(raw, "신청자(담당자)이름"),
+          manager_phone: digitsOnly(formValue(raw, "신청자(담당자) 연락처")),
+          synced_at: now,
+        };
+      }
+      if (order) pending.push({ ...order, synced_at: now });
+    }
+    const links = await readLinks(
+      db,
+      pending.map((o) => o.order_no),
+    );
+    const automatic = pending
+      .filter((o) => !links.find((l) => l.order_no === o.order_no)?.manual)
+      .map((o) => ({
+        order_no: o.order_no,
+        pre_registration_id: matchOrder(o, regs).registration_id,
+      }));
+    checked(
+      await db.rpc("commit_imweb_sync", {
+        p_season: seasonId,
+        p_orders: pending as unknown as Json,
+        p_links: automatic as unknown as Json,
+        p_time: now,
+      }),
+      "주문 사본 저장 실패. 기존 사본은 유지됩니다.",
+    );
+    // B-3 intentionally not executed: the existing paid-button path cannot be safely reused without touching its forbidden module.
+    return { busy: false, message: `${pending.length}건 동기화 완료 (자동 납부 미실행)` };
+  } finally {
+    checked(
+      await db.rpc("release_imweb_operation", { p_key: key, p_owner: owner }),
+      "동기화 잠금 해제 실패. 관리자 확인이 필요합니다.",
+    );
+  }
+}
+export async function linkImwebOrder(
+  db: DB,
+  seasonId: string,
+  orderNo: string,
+  registrationId: string | null,
+) {
+  const owner = crypto.randomUUID(),
+    key = "imweb-sync";
+  if (
+    !checked(
+      await db.rpc("claim_imweb_operation", { p_key: key, p_owner: owner }),
+      "연결 잠금 실패",
+    )
+  )
+    throw new Error("처리 중입니다.");
+  try {
+    const order = checked(
+      await db
+        .from("imweb_orders")
+        .select("order_no")
+        .eq("season_id", seasonId)
+        .eq("order_no", orderNo)
+        .maybeSingle(),
+      "주문 조회 실패",
+    );
+    if (!order) throw new Error("활성 시즌 주문이 아닙니다.");
+    if (
+      registrationId &&
+      !checked(
+        await db
+          .from("pre_registrations")
+          .select("id")
+          .eq("id", registrationId)
+          .eq("season_id", seasonId)
+          .maybeSingle(),
+        "접수 조회 실패",
+      )
+    )
+      throw new Error("활성 시즌 접수가 아닙니다.");
+    const active = checked(
+      await db.from("seasons").select("is_active").eq("id", seasonId).maybeSingle(),
+      "시즌 확인 실패",
+    );
+    if (!active?.is_active) throw new Error("활성 시즌이 변경되었습니다.");
+    checked(
+      await db
+        .from("imweb_order_links")
+        .upsert({
+          order_no: orderNo,
+          pre_registration_id: registrationId,
+          manual: true,
+          updated_at: new Date().toISOString(),
+        }),
+      "연결 저장 실패",
+    );
+    return { ok: true };
+  } finally {
+    checked(
+      await db.rpc("release_imweb_operation", { p_key: key, p_owner: owner }),
+      "연결 잠금 해제 실패",
+    );
+  }
+}
+async function hash(value: string) {
+  return Array.from(
+    new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))),
+  )
+    .map((v) => v.toString(16).padStart(2, "0"))
+    .join("");
+}
+export async function rosterPreview(db: DB, seasonId: string, includeSent: boolean) {
+  const dashboard = await imwebDashboard(db, seasonId),
+    attempts = await readAttempts(db, seasonId);
+  const groups = rosterTargets(dashboard.rows, true),
+    sentPhones: string[] = [];
+  for (const g of groups.valid)
+    if (attempts.some((a) => a.status === "sent" && a.recipient_hash)) {
+      const h = await hash(g.phone);
+      if (attempts.some((a) => a.status === "sent" && a.recipient_hash === h))
+        sentPhones.push(g.phone);
+    }
+  const targets = rosterTargets(dashboard.rows, includeSent, sentPhones);
+  const version = await hash(
+    JSON.stringify(
+      targets.valid.map((g) => [
+        g.phone,
+        g.orders.map((o) => [
+          o.order_no,
+          o.church_name,
+          o.manager_name,
+          o.status,
+          o.notice?.attempted_at,
+        ]),
+      ]),
+    ),
+  );
+  return {
+    targets,
+    version,
+    templateReady: dashboard.templateReady,
+    count: targets.valid.length,
+    orderCount: targets.valid.reduce((n, g) => n + g.orders.length, 0),
+    invalid: targets.invalid.map((o) => ({
+      order_no: o.order_no,
+      church_name: o.church_name,
+      reason: "번호 오류",
+    })),
+  };
+}
+export async function sendRosterNotices(
+  db: DB,
+  seasonId: string,
+  includeSent: boolean,
+  version: string,
+) {
+  const owner = crypto.randomUUID(),
+    key = "imweb-sync";
+  if (
+    !checked(
+      await db.rpc("claim_imweb_operation", { p_key: key, p_owner: owner }),
+      "발송 잠금 실패",
+    )
+  )
+    throw new Error("처리 중입니다.");
+  try {
+    const preview = await rosterPreview(db, seasonId, includeSent);
+    if (!preview.templateReady) throw new Error("템플릿 승인 대기");
+    if (preview.version !== version) throw new Error("대상이 변경되었습니다. 다시 확인해 주세요.");
+    const config = {
+      ...readSolapiConfig(),
+      templateId: process.env["SOLAPI_TEMPLATE_ID_ROSTER"]?.trim() ?? "",
+      fallbackSms: false,
+    };
+    let sent = 0,
+      failed = 0;
+    for (const group of preview.targets.valid) {
+      const first = group.orders[0];
+      if (!first) continue;
+      const recipientHash = await hash(group.phone),
+        phoneKey = `imweb-roster:${seasonId}:${recipientHash}`;
+      if (
+        !checked(
+          await db.rpc("claim_imweb_operation", { p_key: phoneKey, p_owner: owner }),
+          "연락처 발송 잠금 실패",
+        )
+      ) {
+        failed++;
+        continue;
+      }
+      const attemptedAt = new Date().toISOString();
+      const records = checked(
+        await db
+          .from("imweb_roster_attempts")
+          .insert(
+            group.orders.map((o) => ({
+              order_no: o.order_no,
+              season_id: seasonId,
+              recipient_hash: recipientHash,
+              attempted_at: attemptedAt,
+              status: "sending",
+            })),
+          )
+          .select("id"),
+        "발송 기록 생성 실패",
+      );
+      let status = "failed",
+        reason: string | null = "응답을 확인하지 못했습니다. 솔라피 접수 여부를 확인해 주세요.",
+        messageId: string | null = null,
+        definitive = false;
+      try {
+        const response = await fetch("https://api.solapi.com/messages/v4/send-many/detail", {
+          method: "POST",
+          redirect: "manual",
+          signal: AbortSignal.timeout(12000),
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: await solapiAuthorization(config),
+          },
+          body: JSON.stringify({
+            messages: [
+              {
+                to: group.phone,
+                type: "ATA",
+                kakaoOptions: {
+                  pfId: config.pfId,
+                  templateId: config.templateId,
+                  disableSms: true,
+                  variables: { "#{교회명}": first.church_name, "#{담당자명}": first.manager_name },
+                },
+              },
+            ],
+            showMessageList: true,
+            strict: true,
+            allowDuplicates: false,
+          }),
+        });
+        const body = obj(await response.json()),
+          rejected = array(body["failedMessageList"]).map(obj)[0];
+        const accepted = array(body["messageList"])
+          .map(obj)
+          .find((m) => str(m["statusCode"]) === "2000" && str(m["messageId"]));
+        if (response.ok && accepted && !rejected) {
+          status = "sent";
+          reason = null;
+          messageId = str(accepted["messageId"]);
+          definitive = true;
+          sent++;
+        } else if (rejected || (response.status >= 400 && response.status < 500)) {
+          reason = `솔라피 발송 거절 (${rejected ? str(rejected["statusCode"]) : response.status}). 템플릿·채널·잔액을 확인해 주세요.`;
+          definitive = true;
+          failed++;
+        } else failed++;
+      } catch {
+        failed++;
+      }
+      const ids = (records ?? []).map((r) => r.id);
+      checked(
+        await db
+          .from("imweb_roster_attempts")
+          .update({ status, reason, message_id: messageId })
+          .in("id", ids),
+        "발송 결과 저장 실패. 재발송 전 접수 여부를 확인해 주세요.",
+      );
+      // Keep the per-phone lock after an ambiguous timeout: an accepted message must not be sent twice.
+      if (definitive)
+        checked(
+          await db.rpc("release_imweb_operation", { p_key: phoneKey, p_owner: owner }),
+          "발송 잠금 해제 실패",
+        );
+    }
+    return { sent, failed };
+  } finally {
+    checked(
+      await db.rpc("release_imweb_operation", { p_key: key, p_owner: owner }),
+      "발송 잠금 해제 실패",
+    );
+  }
+}

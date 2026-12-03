@@ -1882,6 +1882,7 @@ function DashboardOrderSection() {
 
 const NAV_LABEL: Record<string, string> = {
   "/": "대시보드",
+  "/homepage-orders": "홈페이지 신청 관리",
   "/pre-registration": "사전접수",
   "/intake-sheet": "접수시트",
   "/registry": "접수 명단",
