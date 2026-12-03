@@ -5,6 +5,7 @@ import {
   matchOrder,
   rosterTargets,
   autoPaidCandidates,
+  paymentSummary,
   digitsOnly,
   type ImwebOrder,
   type OrderRegistration,
@@ -29,6 +30,37 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 function checked<T>(result: { data: T; error: unknown }, message: string): T {
   if (result.error) throw new Error(message);
   return result.data;
+}
+
+export function imwebAutoPaymentCandidates(
+  orders: OrderView[],
+  registrations: OrderRegistration[],
+  recordedIds: string[],
+) {
+  return autoPaidCandidates(orders, registrations).filter((r) => !recordedIds.includes(r.id));
+}
+export const imwebRosterEnabled = (value: string | undefined) => value === "on";
+export function imwebNeedsDetail(existing: ImwebOrder | undefined, status: string, total: number) {
+  return existing?.status !== "CANCEL" &&
+    (!existing || !status || status !== existing.status || total !== existing.total_price);
+}
+export function nextImwebOffset(offset: number, count: number, total: number): number | null {
+  if (!Number.isSafeInteger(total) || total < 0 || (count === 0 && offset < total))
+    throw new Error("주문 페이지 확인 실패. 기존 사본은 유지됩니다.");
+  return offset + count >= total ? null : offset + count;
+}
+
+async function readAutoPaymentIds(db: DB, seasonId: string) {
+  const ids: string[] = [];
+  for (let offset = 0; ; offset += 1000) {
+    const page = checked(
+      await db.from("imweb_auto_payment_log").select("pre_registration_id")
+        .eq("season_id", seasonId).order("pre_registration_id").range(offset, offset + 999),
+      "자동 납부 기록 조회 실패",
+    ) ?? [];
+    ids.push(...page.map((r) => r.pre_registration_id));
+    if (page.length < 1000) return ids;
+  }
 }
 
 export async function authorizeImweb(password: string | undefined, adminOnly = false) {
@@ -178,18 +210,12 @@ async function readAttempts(db: DB, seasonId: string) {
   }
 }
 export async function imwebDashboard(db: DB, seasonId: string) {
-  const [orders, registrations, attempts, state, config, autoLog] = await Promise.all([
+  const [orders, registrations, attempts, state, autoIds] = await Promise.all([
     readOrders(db, seasonId),
     readRegistrations(db, seasonId),
     readAttempts(db, seasonId),
     db.from("imweb_sync_state").select("synced_at").eq("season_id", seasonId).maybeSingle(),
-    db.from("imweb_roster_config").select("template_approved").eq("id", 1).maybeSingle(),
-    db
-      .from("imweb_auto_payment_log")
-      .select("pre_registration_id")
-      .eq("season_id", seasonId)
-      .order("paid_at", { ascending: false })
-      .limit(1000),
+    readAutoPaymentIds(db, seasonId),
   ]);
   const links = await readLinks(
     db,
@@ -218,7 +244,7 @@ export async function imwebDashboard(db: DB, seasonId: string) {
   const cfg = readSolapiConfig();
   const templateReady =
     !!process.env["SOLAPI_TEMPLATE_ID_ROSTER"]?.trim() &&
-    !!checked(config, "템플릿 상태 조회 실패")?.template_approved &&
+    imwebRosterEnabled(process.env["SOLAPI_ROSTER_ENABLED"]) &&
     !!cfg.apiKey &&
     !!cfg.apiSecret &&
     !!cfg.pfId;
@@ -228,10 +254,8 @@ export async function imwebDashboard(db: DB, seasonId: string) {
     registrations,
     syncedAt: checked(state, "동기화 시각 조회 실패")?.synced_at ?? null,
     templateReady,
-    autoPaymentRegistrationIds: (checked(autoLog, "자동 납부 기록 조회 실패") ?? []).map(
-      (r) => r.pre_registration_id,
-    ),
-    autoPaidExpected: autoPaidCandidates(rows, registrations).length,
+    autoPaymentRegistrationIds: autoIds,
+    autoPaidExpected: imwebAutoPaymentCandidates(rows, registrations, autoIds).length,
     reviewCount: rows.filter((o) => o.status !== "CANCEL" && o.match_status === "review").length,
   };
 }
@@ -293,15 +317,17 @@ export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean) 
     const auth = await requestImweb("auth", "", { key: apiKey, secret });
     const token = str(auth["access_token"]);
     if (!token) throw new Error("아임웹 인증에 실패했습니다.");
-    await sleep(1050);
-    const body = await requestImweb("shop/orders", token, { offset: "0", limit: "100" });
-    const data = obj(body["data"]),
-      rawOrders = array(data["list"]).map(obj),
-      pagination = obj(data["pagenation"]);
-    if (!Array.isArray(data["list"]) || num(pagination["data_count"]) > rawOrders.length)
-      throw new Error(
-        "주문 목록이 한 페이지를 초과했습니다. 누락 방지를 위해 동기화를 중단했습니다. 기존 사본은 유지됩니다.",
-      );
+    const rawOrders: Obj[] = [];
+    for (let offset: number | null = 0; offset !== null;) {
+      await sleep(1050);
+      const body = await requestImweb("shop/orders", token, { offset: String(offset), limit: "100" });
+      const data = obj(body["data"]), pagination = obj(data["pagenation"]);
+      if (!Array.isArray(data["list"]) || pagination["data_count"] == null)
+        throw new Error("주문 페이지 확인 실패. 기존 사본은 유지됩니다.");
+      const page = data["list"].map(obj);
+      rawOrders.push(...page);
+      offset = nextImwebOffset(offset, page.length, Number(pagination["data_count"]));
+    }
     const [old, regs] = await Promise.all([
       readOrders(db, seasonId),
       readRegistrations(db, seasonId),
@@ -317,11 +343,7 @@ export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean) 
         existing = saved.get(orderNo),
         total = num(payment["total_price"]);
       // The actual v2 list currently omits status. Never skip a status read in that case.
-      const needsDetail =
-        !existing ||
-        !raw["status"] ||
-        str(raw["status"]) !== existing.status ||
-        total !== existing.total_price;
+      const needsDetail = imwebNeedsDetail(existing, str(raw["status"]), total);
       let order = existing;
       if (needsDetail) {
         await sleep(Math.max(0, 260 - (Date.now() - lastDetail)));
@@ -391,8 +413,40 @@ export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean) 
       }),
       "주문 사본 저장 실패. 기존 사본은 유지됩니다.",
     );
-    // B-3 intentionally not executed: the existing paid-button path cannot be safely reused without touching its forbidden module.
-    return { busy: false, message: `${pending.length}건 동기화 완료 (자동 납부 미실행)` };
+    const dashboard = await imwebDashboard(db, seasonId);
+    const candidates = imwebAutoPaymentCandidates(
+      dashboard.rows, dashboard.registrations, dashboard.autoPaymentRegistrationIds,
+    );
+    let paidCount = 0;
+    for (const reg of candidates) {
+      const active = checked(
+        await db.from("seasons").select("is_active").eq("id", seasonId).maybeSingle(),
+        "자동 납부 시즌 확인 실패",
+      );
+      if (!active?.is_active) throw new Error("활성 시즌이 변경되어 자동 납부를 중단했습니다.");
+      const paidAt = new Date().toISOString();
+      const amount = paymentSummary(
+        dashboard.rows.filter((o) => o.registration_id === reg.id), reg.expected_fee,
+      ).cardAmount;
+      // Reserve once before the write: an uncertain update must never be retried automatically.
+      const reservation = await db.from("imweb_auto_payment_log").insert({
+        pre_registration_id: reg.id, season_id: seasonId, paid_at: paidAt, amount,
+      }).select("id").single();
+      if (reservation.error?.code === "23505") continue;
+      const log = checked(reservation, "주문 저장 완료. 자동 납부 기록 생성에 실패했습니다.");
+      if (!log) throw new Error("주문 저장 완료. 자동 납부 기록 확인이 필요합니다.");
+      const updated = checked(
+        await db.from("pre_registrations").update({ paid: true, paid_at: paidAt })
+          .eq("id", reg.id).eq("season_id", seasonId).eq("paid", false).select("id"),
+        "주문 저장 완료. 자동 납부 결과를 확인하지 못했습니다. 기록을 유지하며 자동 재처리하지 않습니다. 관리자 확인이 필요합니다.",
+      );
+      if (updated?.length) paidCount++;
+      else checked(
+        await db.from("imweb_auto_payment_log").delete().eq("id", log.id),
+        "주문 저장 완료. 납부 변경은 없으며 자동 납부 기록 확인이 필요합니다.",
+      );
+    }
+    return { busy: false, message: `${pending.length}건 동기화 완료 · 자동 납부 ${paidCount}건` };
   } finally {
     checked(
       await db.rpc("release_imweb_operation", { p_key: key, p_owner: owner }),

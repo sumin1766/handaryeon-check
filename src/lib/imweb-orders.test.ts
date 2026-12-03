@@ -1,6 +1,9 @@
 import { describe, test as it } from "node:test";
 import { strict as assert } from "node:assert";
 import {
+  imwebAutoPaymentCandidates, imwebNeedsDetail, imwebRosterEnabled, nextImwebOffset,
+} from "./imweb-orders.server";
+import {
   matchOrder,
   paymentSummary,
   autoPaidCandidates,
@@ -59,6 +62,14 @@ describe("주문 연결", () => {
     ));
 });
 describe("납부 판정", () => {
+  it("수동으로 미납 복귀해도 자동 납부 기록이 있으면 제외", () =>
+    assert.deepEqual(imwebAutoPaymentCandidates(
+      [{ ...order, total_price: 60000, registration_id: "a" }], [reg], ["a"],
+    ), []));
+  it("기록 없는 미납 접수만 한 번 선정", () =>
+    assert.deepEqual(imwebAutoPaymentCandidates(
+      [{ ...order, total_price: 60000, registration_id: "a" }], [reg], [],
+    ).map((r) => r.id), ["a"]));
   it("카드·삼성페이 결제완료 합계 60000 이상만 대상", () =>
     assert.deepEqual(
       autoPaidCandidates(
@@ -102,6 +113,24 @@ describe("납부 판정", () => {
       ),
       [],
     ));
+});
+describe("동기화·발송 제한", () => {
+  it("100건을 넘어 마지막 페이지까지 조회", () => {
+    assert.equal(nextImwebOffset(0, 100, 255), 100);
+    assert.equal(nextImwebOffset(100, 100, 255), 200);
+    assert.equal(nextImwebOffset(200, 55, 255), null);
+    assert.throws(() => nextImwebOffset(100, 0, 255));
+  });
+  it("저장된 CANCEL은 상태·금액이 달라도 품목 재조회 제외", () => {
+    assert.equal(imwebNeedsDetail({ ...order, status: "CANCEL" }, "STANDBY", 60000), false);
+    assert.equal(imwebNeedsDetail(order, "", 40000), true);
+    assert.equal(imwebNeedsDetail(undefined, "CANCEL", 40000), true);
+  });
+  it("발송 설정이 정확히 on인 경우만 허용", () => {
+    assert.equal(imwebRosterEnabled("on"), true);
+    for (const value of [undefined, "", "off", "ON", " on "])
+      assert.equal(imwebRosterEnabled(value), false);
+  });
 });
 describe("안내 대상 선정", () => {
   it("취소·연결·확인 필요 제외, 연락처 중복 합침", () =>
