@@ -48,6 +48,7 @@ export type CheckinDetail = {
   status: string;
   paid: boolean;
   expectedFee: number;
+  linkedRegistrationCount: number;
   counts: Record<CheckinCatKey, number>;
   lodgings: string[];
   churchId: string | null;
@@ -103,10 +104,42 @@ export const getCheckinByToken = createServerFn({ method: "POST" })
       .maybeSingle();
     if (!reg) throw new Error("해당 접수를 찾을 수 없습니다.");
 
-    const { data: members } = await db
+    let linkedRegistrations = [{ id: reg.id, head_count: reg.head_count, expected_fee: reg.expected_fee }];
+    if (reg.church_id) {
+      const linked: typeof linkedRegistrations = [];
+      for (let offset = 0; ; offset += 1000) {
+        const { data: page, error } = await db
+          .from("pre_registrations")
+          .select("id, head_count, expected_fee")
+          .eq("church_id", reg.church_id)
+          .eq("season_id", seasonId)
+          .order("id")
+          .range(offset, offset + 999);
+        if (error) throw new Error("병합 접수 조회에 실패했습니다.");
+        linked.push(...(page ?? []));
+        if ((page?.length ?? 0) < 1000) break;
+      }
+      if (linked.length > 1) linkedRegistrations = linked;
+    }
+    const merged = linkedRegistrations.length > 1;
+    const { data: originalMembers } = !merged ? await db
       .from("pre_registration_members")
       .select("category, lodging_type")
-      .eq("pre_registration_id", reg.id);
+      .eq("pre_registration_id", reg.id) : { data: null };
+    const members = originalMembers ?? [];
+    if (merged) {
+      for (let offset = 0; ; offset += 1000) {
+        const { data: page, error } = await db
+          .from("pre_registration_members")
+          .select("category, lodging_type")
+          .in("pre_registration_id", linkedRegistrations.map((r) => r.id))
+          .order("id")
+          .range(offset, offset + 999);
+        if (error) throw new Error("병합 인원 조회에 실패했습니다.");
+        members.push(...(page ?? []));
+        if ((page?.length ?? 0) < 1000) break;
+      }
+    }
 
     const counts = Object.fromEntries(CHECKIN_CAT_KEYS.map((k) => [k, 0])) as Record<
       CheckinCatKey,
@@ -147,10 +180,11 @@ export const getCheckinByToken = createServerFn({ method: "POST" })
       denomination: reg.denomination ?? null,
       managerName: reg.manager_name,
       managerPhone: reg.manager_phone,
-      headCount: reg.head_count ?? 0,
+      headCount: linkedRegistrations.reduce((sum, r) => sum + (r.head_count ?? 0), 0),
       status: reg.status,
       paid: !!reg.paid,
-      expectedFee: reg.expected_fee ?? 0,
+      expectedFee: linkedRegistrations.reduce((sum, r) => sum + (r.expected_fee ?? 0), 0),
+      linkedRegistrationCount: linkedRegistrations.length,
       counts,
       lodgings,
       churchId: reg.church_id ?? null,

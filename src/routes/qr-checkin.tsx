@@ -357,6 +357,7 @@ function CheckinDetailView({
           </div>
         </div>
         {detail.denomination && <div className="text-xs text-muted-foreground">{detail.denomination}</div>}
+        {detail.linkedRegistrationCount > 1 && <div className="text-sm text-muted-foreground">병합된 교회 · 접수 {detail.linkedRegistrationCount}건 합산</div>}
         <div className="pt-1 text-sm">담당자 · {detail.managerName}</div>
         <a className="text-sm text-primary underline" href={`tel:${detail.managerPhone}`}>{detail.managerPhone}</a>
       </Card>
