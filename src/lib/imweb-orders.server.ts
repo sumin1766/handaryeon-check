@@ -259,6 +259,11 @@ export async function imwebDashboard(db: DB, seasonId: string) {
     reviewCount: rows.filter((o) => o.status !== "CANCEL" && o.match_status === "review").length,
   };
 }
+// 2027 겨울캠프 신청 시작일 (2026-10-15 00:00:00 KST)
+const IMWEB_ORDER_START_SEC = Math.floor(Date.parse("2026-10-15T00:00:00+09:00") / 1000);
+// 기간 제한 대비 90일 단위로 나눠 조회
+const IMWEB_ORDER_WINDOW_SEC = 90 * 24 * 60 * 60;
+
 async function requestImweb(path: string, token = "", params: Record<string, string> = {}) {
   const url = new URL(`https://api.imweb.me/v2/${path}`);
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
@@ -318,15 +323,21 @@ export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean) 
     const token = str(auth["access_token"]);
     if (!token) throw new Error("아임웹 인증에 실패했습니다.");
     const rawOrders: Obj[] = [];
+    const nowSec = Math.floor(Date.now() / 1000);
+    for (let from = IMWEB_ORDER_START_SEC; from <= nowSec; from += IMWEB_ORDER_WINDOW_SEC) {
+    const to = Math.min(from + IMWEB_ORDER_WINDOW_SEC - 1, nowSec);
     for (let offset: number | null = 0; offset !== null;) {
       await sleep(1050);
-      const body = await requestImweb("shop/orders", token, { offset: String(offset), limit: "100" });
+      const body = await requestImweb("shop/orders", token, {
+        offset: String(offset), limit: "100", order_date_from: String(from), order_date_to: String(to),
+      });
       const data = obj(body["data"]), pagination = obj(data["pagenation"]);
       if (!Array.isArray(data["list"]) || pagination["data_count"] == null)
         throw new Error("주문 페이지 확인 실패. 기존 사본은 유지됩니다.");
       const page = data["list"].map(obj);
       rawOrders.push(...page);
       offset = nextImwebOffset(offset, page.length, Number(pagination["data_count"]));
+    }
     }
     const [old, regs] = await Promise.all([
       readOrders(db, seasonId),
