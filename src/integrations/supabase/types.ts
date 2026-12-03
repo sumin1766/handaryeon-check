@@ -1170,6 +1170,10 @@ export type Database = {
         Args: { p_items: string[]; p_season: string }
         Returns: Json
       }
+      restore_single_registration: {
+        Args: { p_season: string; p_trash: string }
+        Returns: Json
+      }
       stale_registration_operation_locks: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -1184,6 +1188,10 @@ export type Database = {
             Args: { p_ids: string[]; p_kind: string; p_season: string }
             Returns: number
           }
+      trash_single_registration: {
+        Args: { p_id: string; p_season: string }
+        Returns: Json
+      }
       verify_password: { Args: { p: string }; Returns: string }
     }
     Enums: {

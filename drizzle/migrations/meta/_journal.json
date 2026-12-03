@@ -78,6 +78,20 @@
       "when": 1796283186504,
       "tag": "0010_add_imweb_order_copies",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796287170033,
+      "tag": "0011_single_registration_trash",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796287225898,
+      "tag": "0012_single_registration_trash_status",
+      "breakpoints": true
     }
   ]
 }

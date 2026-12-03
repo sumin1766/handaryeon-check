@@ -56,6 +56,7 @@ export type TrashItem = {
   manager_name: string | null;
   head_count: number;
   deleted_at: string;
+  single?: boolean;
   members: { name: string; category: string; lodging_type: string }[];
 };
 
@@ -70,6 +71,14 @@ export const listTrash = createServerFn({ method: "POST" })
       .order("deleted_at", { ascending: false });
     if (error) throw new Error("휴지통을 불러오지 못했습니다.");
     return (rows ?? []).map((r) => {
+      const snap = r.snapshot as { kind?: string; members?: { name?: string; category?: string; lodging_type?: string }[] };
+      if (snap.kind === "single") {
+        return {
+          id: r.id, original_status: r.original_status as TrashKind, church_name: r.church_name,
+          manager_name: r.manager_name, head_count: r.head_count, deleted_at: r.deleted_at, single: true,
+          members: (snap.members ?? []).map((m) => ({ name: m.name ?? "", category: m.category ?? "", lodging_type: m.lodging_type ?? "none" })),
+        };
+      }
       const p = buildRestorePayload(r.snapshot as TrashSnapshot, season.id);
       return {
         id: r.id,
@@ -85,7 +94,7 @@ export const listTrash = createServerFn({ method: "POST" })
 
 export const restoreFromTrash = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => base.extend({ id: z.string().uuid() }).parse(d))
-  .handler(async ({ data }): Promise<{ preRegistrationId: string }> => {
+  .handler(async ({ data }): Promise<{ preRegistrationId: string; single?: boolean }> => {
     const { db, season } = await requireAdminActive(data.password, data.seasonId);
     const { data: item } = await db
       .from("registration_trash")
@@ -94,6 +103,20 @@ export const restoreFromTrash = createServerFn({ method: "POST" })
       .eq("season_id", season.id)
       .maybeSingle();
     if (!item) throw new Error("휴지통 항목을 찾을 수 없습니다.");
+    if ((item.snapshot as { kind?: string } | null)?.kind === "single") {
+      // 접수 1건 삭제분 — 같은 교회·같은 id·토큰으로 되돌린다(한 트랜잭션).
+      const { data: res, error: rErr } = await db.rpc("restore_single_registration", { p_season: season.id, p_trash: item.id });
+      if (rErr) {
+        const m = rErr.message ?? "";
+        if (m.includes("church missing")) throw new Error("원래 교회가 삭제되어 복구할 수 없습니다.");
+        if (m.includes("already restored")) throw new Error("이미 복구된 접수입니다.");
+        throw new Error("복구에 실패했습니다. 아무것도 바뀌지 않았습니다.");
+      }
+      const r = res as { id: string; church_id: string };
+      const { recomputeChurchFee } = await import("./church-fee.server");
+      await recomputeChurchFee(db, r.church_id, season.id);
+      return { preRegistrationId: r.id, single: true };
+    }
 
     const payload = buildRestorePayload(item.snapshot as TrashSnapshot, season.id);
     // access_token은 DB 기본값으로 새로 발급된다.
@@ -115,7 +138,7 @@ export const restoreFromTrash = createServerFn({ method: "POST" })
 /** 사전접수 관리의 개별 삭제 — 설정 초기화와 같은 휴지통 이동 함수를 해당 건만 대상으로 호출한다. */
 export const trashPreRegistration = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ password: z.string().min(1), id: z.string().uuid() }).parse(d))
-  .handler(async ({ data }): Promise<{ kind: TrashKind; moved: number }> => {
+  .handler(async ({ data }): Promise<{ kind: TrashKind; moved: number; single?: boolean; people?: number }> => {
     const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
     const { data: role } = await db.rpc("verify_password", { p: data.password });
     if (role !== "admin" && role !== "staff") throw new Error("접근 권한이 없습니다.");
@@ -124,6 +147,17 @@ export const trashPreRegistration = createServerFn({ method: "POST" })
     const { data: season } = await db.from("seasons").select("is_active").eq("id", reg.season_id).maybeSingle();
     if (!season?.is_active) throw new Error("활성 시즌 데이터만 삭제할 수 있습니다.");
     const kind: TrashKind = reg.church_id ? "confirmed" : "pending";
+    if (reg.church_id) {
+      // 교회에 다른 접수나 직접 추가 인원이 남으면 이 접수만 휴지통으로(한 트랜잭션).
+      const { data: res, error: sErr } = await db.rpc("trash_single_registration", { p_season: reg.season_id, p_id: reg.id });
+      if (sErr) throw new Error("휴지통 이동에 실패했습니다. 아무것도 삭제되지 않았습니다.");
+      const r = res as { mode?: string; people?: number } | null;
+      if (r?.mode === "single") {
+        const { recomputeChurchFee } = await import("./church-fee.server");
+        await recomputeChurchFee(db, reg.church_id, reg.season_id);
+        return { kind, moved: 1, single: true, people: r.people ?? 0 };
+      }
+    }
     const { data: moved, error } = await db.rpc("trash_season_registrations", {
       p_season: reg.season_id,
       p_kind: kind,
@@ -131,4 +165,21 @@ export const trashPreRegistration = createServerFn({ method: "POST" })
     });
     if (error) throw new Error("휴지통 이동에 실패했습니다.");
     return { kind, moved: (moved as number) ?? 0 };
+  });
+
+/** 삭제 재확인 문구용 — 접수 1건만 빠지는지(남는 접수·직접 추가 인원 여부)와 인원 수. 조회 전용. */
+export const previewPreRegistrationDelete = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({ password: z.string().min(1), id: z.string().uuid() }).parse(d))
+  .handler(async ({ data }): Promise<{ single: boolean; people: number }> => {
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
+    const { data: role } = await db.rpc("verify_password", { p: data.password });
+    if (role !== "admin" && role !== "staff") throw new Error("접근 권한이 없습니다.");
+    const { data: reg } = await db.from("pre_registrations").select("id, church_id").eq("id", data.id).maybeSingle();
+    if (!reg?.church_id) return { single: false, people: 0 };
+    const [{ count: others }, { count: manual }, { count: mine }] = await Promise.all([
+      db.from("pre_registrations").select("id", { count: "exact", head: true }).eq("church_id", reg.church_id).neq("id", reg.id),
+      db.from("people").select("id", { count: "exact", head: true }).eq("church_id", reg.church_id).is("pre_registration_id", null),
+      db.from("people").select("id", { count: "exact", head: true }).eq("pre_registration_id", reg.id),
+    ]);
+    return { single: (others ?? 0) > 0 || (manual ?? 0) > 0, people: mine ?? 0 };
   });

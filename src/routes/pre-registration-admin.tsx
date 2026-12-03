@@ -40,7 +40,7 @@ import {
   forceReleaseOperationLock,
   type ChurchCandidate,
 } from "@/lib/pre-registration-confirm.functions";
-import { trashPreRegistration } from "@/lib/registration-trash.functions";
+import { previewPreRegistrationDelete, trashPreRegistration } from "@/lib/registration-trash.functions";
 import { notifyDataChanged, useRealtimeInvalidate } from "@/lib/use-realtime";
 import { actorLabel } from "@/lib/change-diff";
 
@@ -198,6 +198,7 @@ function PreRegAdminContent({ password, onAuthLost }: { password: string; onAuth
   const list = useServerFn(listPreRegistrations);
   const setPaid = useServerFn(setPreRegistrationPaid);
   const delReg = useServerFn(trashPreRegistration);
+  const previewDel = useServerFn(previewPreRegistrationDelete);
   const [paying, setPaying] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [q, setQ] = useState("");
@@ -238,8 +239,14 @@ function PreRegAdminContent({ password, onAuthLost }: { password: string; onAuth
   };
 
   const removeReg = async (r: AdminPreRegistration) => {
-    const warn =
-      r.status === "applied"
+    let preview = { single: false, people: 0 };
+    if (r.church_id) {
+      try { preview = await previewDel({ data: { password, id: r.id } }); }
+      catch (e: any) { toast.error(e?.message ?? "삭제 정보를 확인하지 못했습니다."); return; }
+    }
+    const warn = preview.single
+      ? `'${r.church_name}' 접수를 삭제할까요?\n이 접수의 ${preview.people}명만 명단에서 제외됩니다.\n교회·다른 접수·직접 추가 인원·납부·체크인은 그대로 남고 회비는 다시 합산됩니다.\n설정 → 삭제 명단 복구에서 같은 교회로 되돌릴 수 있습니다.`
+      : r.church_id
         ? `'${r.church_name}' 사전접수 건은 확정되어 운영 명단(접수 명단)과 연결되어 있습니다.\n삭제하면 연결된 교회의 접수 명단(참석자·체크인 포함)이 함께 휴지통으로 이동합니다.\n설정 → 삭제 명단 복구에서 되살릴 수 있습니다.\n\n삭제할까요?`
         : `'${r.church_name}' 사전접수 건과 참석자 명단을 삭제할까요?\n(휴지통으로 이동하며, 설정 → 삭제 명단 복구에서 되살릴 수 있습니다)`;
     if (!window.confirm(warn)) return;
@@ -249,7 +256,7 @@ function PreRegAdminContent({ password, onAuthLost }: { password: string; onAuth
       setOpenId(null);
       await refetch();
       notifyDataChanged();
-      toast.success(res.kind === "confirmed" ? "휴지통으로 이동 — 연결된 접수 명단 포함" : "휴지통으로 이동했습니다");
+      toast.success(res.single ? `이 접수의 ${res.people ?? 0}명만 휴지통으로 이동했습니다` : res.kind === "confirmed" ? "휴지통으로 이동 — 연결된 접수 명단 포함" : "휴지통으로 이동했습니다");
     } catch (e: any) {
       toast.error(e?.message ?? "삭제 실패");
     } finally {

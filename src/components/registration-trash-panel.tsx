@@ -158,8 +158,9 @@ export function TrashRestoreSection() {
     if (!password) { toast.error("다시 로그인해 주세요."); return; }
     setBusyId(id);
     try {
-      await restoreFn({ data: { password, seasonId: season.id, id } });
-      toast.success("새 사전접수(미확정)로 복구했습니다. 사전접수 관리에서 검토 후 확정하세요.");
+      const res = await restoreFn({ data: { password, seasonId: season.id, id } });
+      if (res.single) toast.success("같은 교회로 접수를 되돌렸습니다.");
+      else toast.success("새 사전접수(미확정)로 복구했습니다. 사전접수 관리에서 검토 후 확정하세요.");
       qc.invalidateQueries();
     } catch (e: any) {
       toast.error(e?.message ?? "복구 실패");

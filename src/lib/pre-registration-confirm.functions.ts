@@ -20,7 +20,7 @@ async function requireStaff(password: string) {
 /** 8종(+과거 2종) 분류 → 운영 people 필드 매핑.
  *  people.age_group은 기존 집계가 student/adult 두 값만 사용하므로
  *  유아유치·초등은 student로 집계한다(대시보드 4칸 기준 유지). */
-import { CATEGORY_PEOPLE_MAP, parseCategoryFees, sumCategoryFees } from "./member-categories";
+import { CATEGORY_PEOPLE_MAP } from "./member-categories";
 
 const CATEGORY_MAP = CATEGORY_PEOPLE_MAP;
 
@@ -276,29 +276,9 @@ async function runConfirmation(
 
       // 5) 회비 — 분류별 설정 금액의 합계(유아유치는 기본 0원).
       //    세계로 성도 회비는 현장등록 전용이므로 여기서는 적용하지 않는다.
-      const { data: settings } = await db
-        .from("app_settings")
-        .select("pre_reg_fee, category_fees")
-        .eq("season_id", reg.season_id)
-        .maybeSingle();
-      const preRegFee = (settings as { pre_reg_fee?: number } | null)?.pre_reg_fee ?? 20000;
-      const categoryFees = parseCategoryFees((settings as { category_fees?: unknown } | null)?.category_fees);
-      const amount = sumCategoryFees(list.map((m) => m.category), categoryFees, preRegFee);
-
-
-      const { data: existingPay } = await db
-        .from("church_payments")
-        .select("id")
-        .eq("church_id", churchId)
-        .eq("season_id", reg.season_id)
-        .maybeSingle();
-      if (existingPay) {
-        await db.from("church_payments").update({ amount }).eq("id", existingPay.id);
-      } else {
-        await db
-          .from("church_payments")
-          .insert({ church_id: churchId, season_id: reg.season_id, amount });
-      }
+      //    같은 교회에 연결된 다른 확정 접수가 있으면 그 회비까지 합산한다(1건이면 기존과 동일).
+      const { recomputeChurchFee } = await import("./church-fee.server");
+      const amount = await recomputeChurchFee(db, churchId, reg.season_id, { id: reg.id, categories: list.map((m) => m.category) });
 
       // 6) 상태 전환 + 매핑 저장
       const { error: uErr } = await db
