@@ -10,6 +10,8 @@ import { formatKst, krw } from "@/lib/format";
 import {
   isMissingRoster,
   paymentLabel,
+  filterOrderRows,
+  type OrderPaymentFilter,
   type OrderView,
   type OrderRegistration,
 } from "@/lib/imweb-orders";
@@ -41,6 +43,8 @@ export function ImwebOrdersView(props: OrdersViewProps) {
   const [q, setQ] = useState(""),
     [sort, setSort] = useState<"recent" | "name" | "status">("recent"),
     [missing, setMissing] = useState(false),
+    [payment, setPayment] = useState<OrderPaymentFilter>("all"),
+    [hideCancelled, setHideCancelled] = useState(false),
     [includeSent, setIncludeSent] = useState(false);
   const [linkOrder, setLinkOrder] = useState<OrderView | null>(null),
     [selectedId, setSelectedId] = useState(""),
@@ -52,14 +56,7 @@ export function ImwebOrdersView(props: OrdersViewProps) {
     missingCount = active.filter(isMissingRoster).length;
   const filtered = useMemo(
     () =>
-      props.rows
-        .filter(
-          (o) =>
-            (!missing || isMissingRoster(o)) &&
-            [o.church_name, o.denomination, o.manager_name, o.manager_phone, o.order_no].some((s) =>
-              s.toLowerCase().includes(q.toLowerCase().trim()),
-            ),
-        )
+      filterOrderRows(props.rows, { query: q, missingOnly: missing, payment, hideCancelled })
         .sort((a, b) =>
           sort === "name"
             ? a.church_name.localeCompare(b.church_name, "ko")
@@ -67,8 +64,18 @@ export function ImwebOrdersView(props: OrdersViewProps) {
               ? a.match_status.localeCompare(b.match_status)
               : b.order_time.localeCompare(a.order_time),
         ),
-    [props.rows, q, sort, missing],
+    [props.rows, q, sort, missing, payment, hideCancelled],
   );
+  const paymentCounts = useMemo(() => {
+    const base = filterOrderRows(props.rows, {
+      query: q, missingOnly: missing, payment: "all", hideCancelled,
+    });
+    return {
+      all: base.length,
+      card: base.filter((o) => ["card", "samsungpay"].includes(o.pay_type)).length,
+      cash: base.filter((o) => o.pay_type === "cash").length,
+    };
+  }, [props.rows, q, missing, hideCancelled]);
   const run = async (fn: () => Promise<void>) => {
     setPending(true);
     setLocalError(null);
@@ -159,6 +166,21 @@ export function ImwebOrdersView(props: OrdersViewProps) {
         >
           명단 미제출 {missingCount}
         </Button>
+        {([["all", "전체"], ["card", "카드"], ["cash", "입금"]] as const).map(([key, label]) => (
+          <Button
+            key={key}
+            size="sm"
+            variant={payment === key ? "default" : "outline"}
+            aria-pressed={payment === key}
+            onClick={() => setPayment(key)}
+          >
+            {label} {paymentCounts[key]}
+          </Button>
+        ))}
+        <label className="flex items-center gap-2 text-xs">
+          <Checkbox checked={hideCancelled} onCheckedChange={(v) => setHideCancelled(v === true)} />
+          취소 건 숨기기
+        </label>
         {props.admin && (
           <>
             <Button
@@ -218,7 +240,7 @@ export function ImwebOrdersView(props: OrdersViewProps) {
             {!props.loading && !filtered.length && (
               <tr>
                 <td colSpan={11} className="p-6 text-muted-foreground">
-                  주문이 없습니다.
+                  해당하는 주문이 없습니다
                 </td>
               </tr>
             )}

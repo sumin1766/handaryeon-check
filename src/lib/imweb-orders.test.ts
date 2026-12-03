@@ -8,6 +8,7 @@ import {
   paymentSummary,
   autoPaidCandidates,
   rosterTargets,
+  filterOrderRows,
   type OrderView,
   type OrderRegistration,
 } from "./imweb-orders";
@@ -60,6 +61,33 @@ describe("주문 연결", () => {
         .registration_id,
       null,
     ));
+});
+describe("목록 표시 필터", () => {
+  const rows: OrderView[] = [
+    order,
+    { ...order, order_no: "2", pay_type: "samsungpay", status: "CANCEL" },
+    { ...order, order_no: "3", pay_type: "cash", status: "PAY_WAIT" },
+    { ...order, order_no: "4", pay_type: "cash", match_status: "linked", registration_id: "a" },
+  ];
+  const filters = { query: "", missingOnly: false, payment: "all" as const, hideCancelled: false };
+  it("기본 전체, 카드·삼성페이와 입금대기·입금완료를 방식별 구분", () => {
+    assert.equal(filterOrderRows(rows, filters).length, 4);
+    assert.deepEqual(filterOrderRows(rows, { ...filters, payment: "card" }).map((o) => o.order_no), ["1", "2"]);
+    assert.deepEqual(filterOrderRows(rows, { ...filters, payment: "cash" }).map((o) => o.order_no), ["3", "4"]);
+  });
+  it("검색·명단 미제출·납부 방식·취소 숨김을 함께 적용", () => {
+    assert.deepEqual(filterOrderRows(rows, {
+      query: " 가교회 ", missingOnly: true, payment: "cash", hideCancelled: true,
+    }).map((o) => o.order_no), ["3"]);
+    assert.deepEqual(filterOrderRows(rows, { ...filters, payment: "card", hideCancelled: true }).map((o) => o.order_no), ["1"]);
+  });
+  it("일치하지 않으면 빈 목록이며 원본·요약·발송 대상은 불변", () => {
+    const before = structuredClone(rows);
+    const targets = rosterTargets(rows, false);
+    assert.deepEqual(filterOrderRows(rows, { ...filters, query: "없는 교회" }), []);
+    assert.deepEqual(rows, before);
+    assert.deepEqual(rosterTargets(rows, false), targets);
+  });
 });
 describe("납부 판정", () => {
   it("수동으로 미납 복귀해도 자동 납부 기록이 있으면 제외", () =>

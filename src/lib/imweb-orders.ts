@@ -113,6 +113,21 @@ export function autoPaidCandidates(orders: OrderView[], regs: OrderRegistration[
 export function isMissingRoster(o: OrderView) {
   return o.status !== "CANCEL" && !o.registration_id && o.match_status === "missing";
 }
+export type OrderPaymentFilter = "all" | "card" | "cash";
+export function filterOrderRows(
+  rows: OrderView[],
+  filters: { query: string; missingOnly: boolean; payment: OrderPaymentFilter; hideCancelled: boolean },
+) {
+  const query = filters.query.toLowerCase().trim();
+  return rows.filter((o) =>
+    (!filters.missingOnly || isMissingRoster(o)) &&
+    (!filters.hideCancelled || o.status !== "CANCEL") &&
+    (filters.payment === "all" ||
+      (filters.payment === "card" ? ["card", "samsungpay"].includes(o.pay_type) : o.pay_type === "cash")) &&
+    [o.church_name, o.denomination, o.manager_name, o.manager_phone, o.order_no]
+      .some((value) => value.toLowerCase().includes(query)),
+  );
+}
 export function rosterTargets(
   orders: OrderView[],
   includeSent: boolean,
