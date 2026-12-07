@@ -705,7 +705,7 @@ export function ImwebOrdersView(props: OrdersViewProps) {
               ].map((r) => (
                 <option key={r.id} value={r.id}>
                   {linkOrder?.candidates.some((c) => c.id === r.id) ? "후보 · " : ""}
-                  {r.church_name} · {displayManagerName(r.manager_name)} · {r.head_count ?? "-"}명 · {({applied:"확정",needs_review:"재검토 필요",pending:"검토대기"} as Record<string,string>)[r.status ?? ""] ?? r.status ?? "-"}
+                  {r.church_name} · {displayManagerName(r.manager_name)} · {r.head_count ?? "-"}명 · {({applied:"확정",needs_review:"재검토 필요",pending:"검토대기",submitted:"검토대기"} as Record<string,string>)[r.status ?? ""] ?? r.status ?? "-"}
                 </option>
               ))}
             </select>
@@ -714,7 +714,7 @@ export function ImwebOrdersView(props: OrdersViewProps) {
                 <Button key={r.id} variant={selectedId === r.id ? "secondary" : "outline"}
                   className="h-auto w-full flex-col items-start gap-1 whitespace-normal text-left" disabled={pending}
                   onClick={() => setSelectedId(r.id)}>
-                  <span>{r.church_name} / {displayManagerName(r.manager_name)} / {r.head_count ?? "-"}명 / {({applied:"확정",needs_review:"재검토 필요",pending:"검토대기"} as Record<string,string>)[r.status ?? ""] ?? r.status ?? "-"}</span>
+                  <span>{r.church_name} / {displayManagerName(r.manager_name)} / {r.head_count ?? "-"}명 / {({applied:"확정",needs_review:"재검토 필요",pending:"검토대기",submitted:"검토대기"} as Record<string,string>)[r.status ?? ""] ?? r.status ?? "-"}</span>
                   <Badge variant="outline">{r.match_reason}</Badge>
                   {r.matched_member_name && <span className="text-xs text-muted-foreground">명단의 {r.matched_member_name}와 일치</span>}
                 </Button>

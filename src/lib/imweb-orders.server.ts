@@ -366,7 +366,7 @@ export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean) 
     await db.rpc("claim_imweb_operation", { p_key: key, p_owner: owner }),
     "동기화 잠금 실패",
   );
-  if (!claimed) return { busy: true, message: "처리 중입니다." };
+  if (!claimed) return { busy: true, message: "동기화가 진행 중입니다. 잠시 후 다시 눌러 주세요." };
   try {
     const state = checked(
       await db.from("imweb_sync_state").select("synced_at").eq("season_id", seasonId).maybeSingle(),
@@ -551,7 +551,7 @@ export async function linkImwebOrder(
       "연결 잠금 실패",
     )
   )
-    throw new Error("처리 중입니다.");
+    throw new Error("동기화가 진행 중입니다. 잠시 후 다시 눌러 주세요.");
   try {
     const order = checked(
       await db

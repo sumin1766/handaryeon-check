@@ -66,7 +66,7 @@ function OrdersContent({ password, admin }: { password: string; admin: boolean }
       error={
         !enabled
           ? "현재 시즌으로 돌아와 주세요."
-          : (query.error?.message ?? sync.error?.message ?? null)
+          : (query.error?.message ?? (sync.error ? `동기화 실패: ${sync.error.message || "사유를 확인하지 못했습니다"}` : null))
       }
       onSync={() => sync.mutate(false)}
       onLink={async (orderNo, registrationId) => {
