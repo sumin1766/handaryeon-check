@@ -8,6 +8,10 @@ import {
 } from "./imweb-orders.server";
 import {
   matchOrder,
+  orderLinkCandidates,
+  sortOrderExportRows,
+  rosterPreviewLists,
+  rosterManagerName,
   paymentSummary,
   autoPaidCandidates,
   rosterTargets,
@@ -314,5 +318,62 @@ describe("큰 필터와 선택 내보내기", () => {
     assert.equal(lines[1]?.split("\t")[14], "2");
     assert.equal(lines[2]?.split("\t")[14], "1");
     assert.equal(lines[1]?.split("\t").length, 17);
+  });
+});
+
+describe("서버 연결 후보와 확인 목록", () => {
+  it("참석자 후보는 자동 연결 없이 확인 근거만 반환하며 전화번호는 숨김", () => {
+    const studentOrder = {...order, manager_name:"김 학생",manager_phone:"01099998888"};
+    const members = [{pre_registration_id:"a",name:"김학생",phone:"010-9999-8888"}];
+    const candidates = orderLinkCandidates(studentOrder,[reg],members);
+    assert.equal(matchOrder(studentOrder,[reg]).registration_id,null);
+    assert.equal(candidates[0]?.match_reason,"명단 참석자 이름+연락처 일치");
+    assert.equal(candidates[0]?.matched_member_name,"김학생");
+    assert.equal(candidates[0]?.manager_phone,"010-****-5678");
+    assert.equal("members" in (candidates[0] ?? {}),false);
+  });
+  it("후보는 7가지 순위와 이름 일치 내 교회 유사도 순서를 지킴", () => {
+    const regs = [reg, {...reg,id:"b",manager_name:"다른이름"},
+      {...reg,id:"c",manager_name:"목사",manager_phone:"01088888888"},
+      {...reg,id:"d",manager_name:"목사",manager_phone:"01077777777"},
+      {...reg,id:"e",church_name:"다른교회",manager_phone:"01066666666"},
+      {...reg,id:"f",manager_name:"목사",manager_phone:"01055555555"},
+      {...reg,id:"g",manager_name:"목사",manager_phone:"01044444444"},
+      {...reg,id:"h",manager_phone:"01033333333"}];
+    const members = [{pre_registration_id:"c",name:"김담당",phone:order.manager_phone},
+      {pre_registration_id:"d",name:"학생",phone:order.manager_phone},
+      {pre_registration_id:"f",name:"김담당",phone:""}];
+    assert.deepEqual(orderLinkCandidates(order,regs,members).map((r)=>r.id),["a","b","c","d","h","e","f","g"]);
+  });
+  it("실제 대상 그룹으로 전체 목록·사유·기발송시각을 만들고 숫자 이름은 대체", () => {
+    const rows = [order,{...order,order_no:"2",church_name:"합친교회"},
+      {...order,order_no:"3",status:"CANCEL"},
+      {...order,order_no:"4",registration_id:"a"},
+      {...order,order_no:"5",manager_name:"010-1234-5678",manager_phone:"123"},
+      {...order,order_no:"6",manager_phone:"01099999999"}];
+    const groups = selectedRosterTargets(rows,rows.map((o)=>o.order_no),false,["01099999999"]);
+    const preview = rosterPreviewLists(rows,groups.valid,false,{"01099999999":"2026-12-07T00:35:00Z"},rows.map((o)=>o.order_no));
+    assert.equal(preview.recipients.length,1);
+    assert.equal(preview.recipients[0]?.phone,"010-****-5678");
+    assert.deepEqual(preview.excludedRows.map((r)=>r.reason),["duplicate","cancelled","linked","invalid","sent"]);
+    assert.equal(preview.excludedRows[0]?.merged_church,"가교회");
+    assert.equal(preview.excludedRows[3]?.manager_name,"(이름 없음)");
+    assert.equal(preview.excludedRows[4]?.sent_at,"2026-12-07T00:35:00Z");
+    assert.equal(rosterManagerName("010-1234-5678"),"담당자");
+    assert.equal(rosterManagerName(" "),"담당자");
+    assert.equal(rosterManagerName("김담당"),"김담당");
+  });
+});
+describe("내보내기 과거 등록순", () => {
+  const rows = [{...order,order_no:"3",order_time:"2026-12-04"},
+    {...order,order_no:"2"}, order];
+  it("전체·숙박·비숙박은 시각 오름차순과 동일 시각 주문번호순, 원본 불변", () => {
+    for (const group of [null,"lodging","nonlodging"] as const)
+      assert.deepEqual(sortOrderExportRows(rows,group).map((o)=>o.order_no),["1","2","3"]);
+    assert.deepEqual(rows.map((o)=>o.order_no),["3","2","1"]);
+  });
+  it("취소·미납 필터는 기존 순서 유지", () => {
+    for (const group of ["cancelled","unpaid"] as const)
+      assert.deepEqual(sortOrderExportRows(rows,group).map((o)=>o.order_no),["3","2","1"]);
   });
 });

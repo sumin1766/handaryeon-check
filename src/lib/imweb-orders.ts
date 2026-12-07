@@ -23,6 +23,10 @@ export type OrderRegistration = {
   church_name: string;
   expected_fee: number;
   paid: boolean;
+  head_count?: number;
+  status?: string;
+  match_reason?: string;
+  matched_member_name?: string;
 };
 export type OrderLink = { order_no: string; pre_registration_id: string | null; manual: boolean };
 export type RosterAttempt = {
@@ -321,4 +325,69 @@ export function orderClipboardRows(rows: OrderView[], time: (v: string) => strin
   ]
     .map((row) => row.map(safe).join("\t"))
     .join("\n");
+}
+
+export const maskedOrderPhone = (value: string) => {
+  const phone = digitsOnly(value);
+  return /^010[0-9]{8}$/.test(phone) ? `010-****-${phone.slice(-4)}` : "";
+};
+export function validManagerName(value: string) {
+  const name = value.trim();
+  return name.length > 0 && !/^[\s\d+().-]+$/.test(name);
+}
+export const displayManagerName = (value: string) => validManagerName(value) ? value.trim() : "(이름 없음)";
+export const rosterManagerName = (value: string) => validManagerName(value) ? value.trim() : "담당자";
+export type MatchingMember = { pre_registration_id: string; name: string; phone: string | null };
+export function orderLinkCandidates(order: ImwebOrder, regs: OrderRegistration[], members: MatchingMember[]) {
+  const name = compactName(order.manager_name), phone = digitsOnly(order.manager_phone);
+  const church = compactName(order.church_name);
+  const ranked = regs.flatMap((reg) => {
+    const managerName = !!name && compactName(reg.manager_name) === name;
+    const managerPhone = !!phone && digitsOnly(reg.manager_phone) === phone;
+    const related = members.filter((m) => m.pre_registration_id === reg.id);
+    const memberRank = (m: MatchingMember) => {
+      const n = !!name && compactName(m.name) === name;
+      const p = !!phone && digitsOnly(m.phone ?? "") === phone;
+      return n && p ? 3 : p ? 4 : n ? 6 : 8;
+    };
+    const member = related.filter((m) => memberRank(m) < 8).sort((a,b) => memberRank(a)-memberRank(b))[0];
+    const similarChurch = !!church && !!compactName(reg.church_name) &&
+      (church.includes(compactName(reg.church_name)) || compactName(reg.church_name).includes(church));
+    const rank = Math.min(managerName && managerPhone ? 1 : managerPhone ? 2 : managerName ? 5 : 8,
+      member ? memberRank(member) : 8, church && compactName(reg.church_name) === church ? 7 : 8);
+    if (rank === 8) return [];
+    const labels: Record<number, string> = {1:"담당자 이름+연락처 일치",2:"담당자 연락처 일치",3:"명단 참석자 이름+연락처 일치",4:"명단 참석자 연락처 일치",5:"담당자 이름 일치",6:"명단 참석자 이름 일치",7:"교회명 일치"};
+    return [{rank, similarChurch, candidate: {...reg, manager_phone: maskedOrderPhone(reg.manager_phone),
+      match_reason: labels[rank] ?? "", ...([3,4,6].includes(rank) && member ? {matched_member_name: displayManagerName(member.name)} : {})}}];
+  });
+  return ranked.sort((a,b) => a.rank-b.rank || ([5,6].includes(a.rank) ? Number(b.similarChurch)-Number(a.similarChurch) : 0) || a.candidate.id.localeCompare(b.candidate.id)).map((r) => r.candidate);
+}
+export function sortOrderExportRows(rows: OrderView[], group: OrderGroupFilter | null) {
+  if (group === "cancelled" || group === "unpaid") return [...rows];
+  return [...rows].sort((a,b) => a.order_time.localeCompare(b.order_time) || a.order_no.localeCompare(b.order_no));
+}
+export type RosterPreviewRow = { order_no: string; church_name: string; manager_name: string; phone: string };
+export type RosterExcludedRow = RosterPreviewRow & {
+  reason: "cancelled" | "linked" | "invalid" | "sent" | "duplicate" | "review" | "missing";
+  sent_at: string | null; merged_church: string | null;
+};
+export function rosterPreviewLists(rows: OrderView[], valid: {phone: string; orders: OrderView[]}[], includeSent: boolean,
+  sentTimes: Record<string,string>, orderNos?: string[]) {
+  const safe = (o: OrderView): RosterPreviewRow => ({order_no:o.order_no,church_name:o.church_name,manager_name:displayManagerName(o.manager_name),phone:maskedOrderPhone(o.manager_phone)});
+  const recipients = valid.flatMap((g) => g.orders[0] ? [safe(g.orders[0])] : []);
+  const excludedRows: RosterExcludedRow[] = [];
+  const selected = orderNos ? new Set(orderNos) : null;
+  for (const o of rows) {
+    if (selected && !selected.has(o.order_no)) continue;
+    const phone = digitsOnly(o.manager_phone), group = valid.find((g) => g.orders.some((r) => r.order_no===o.order_no));
+    if (group?.orders[0]?.order_no === o.order_no) continue;
+    const sentAt = sentTimes[phone] ?? (o.notice?.status === "sent" ? o.notice.attempted_at : null);
+    const reason = group ? "duplicate" : o.status === "CANCEL" ? "cancelled" : o.registration_id ? "linked" :
+      !selected && o.match_status === "review" ? "review" : !/^010[0-9]{8}$/.test(phone) ? "invalid" :
+      !includeSent && sentAt !== null ? "sent" : "missing";
+    excludedRows.push({...safe(o),reason,sent_at:sentAt,merged_church:group?.orders[0]?.church_name ?? null});
+  }
+  if (selected) for (const id of selected) if (!rows.some((o) => o.order_no===id))
+    excludedRows.push({order_no:id,church_name:"조회 불가 주문",manager_name:"(이름 없음)",phone:"",reason:"missing",sent_at:null,merged_church:null});
+  return {recipients, excludedRows, resendCount: includeSent ? valid.filter((g) => !!sentTimes[g.phone] || g.orders.some((o) => o.notice?.status === "sent")).length : 0};
 }

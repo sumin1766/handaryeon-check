@@ -42,6 +42,9 @@ export const previewRosterNotices = createServerFn({ method: "POST" })
     const { db, seasonId } = await authorizeImweb(data.password, true);
     const p = await rosterPreview(db, seasonId, data.includeSent, data.orderNos);
     return {
+      recipients: p.recipients,
+      excludedRows: p.excludedRows,
+      resendCount: p.resendCount,
       version: p.version,
       count: p.count,
       orderCount: p.orderCount,

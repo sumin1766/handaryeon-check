@@ -3,6 +3,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/integrations/supabase/types";
 import {
   matchOrder,
+  orderLinkCandidates,
+  maskedOrderPhone,
+  rosterManagerName,
+  rosterPreviewLists,
+  type MatchingMember,
   rosterTargets,
   selectedRosterTargets,
   autoPaidCandidates,
@@ -167,6 +172,7 @@ async function readRegistrations(db: DB, seasonId: string): Promise<OrderRegistr
       if (ps.length < 1000) break;
     }
   return raw.map((r) => ({
+    status: r.status,
     id: r.id,
     manager_name: r.manager_name,
     manager_phone: r.manager_phone,
@@ -210,7 +216,17 @@ async function readAttempts(db: DB, seasonId: string) {
     if (page.length < 1000) return rows;
   }
 }
-export async function imwebDashboard(db: DB, seasonId: string) {
+async function readMatchingMembers(db: DB, registrationIds: string[]): Promise<MatchingMember[]> {
+  const members: MatchingMember[] = [];
+  for (let i=0; i<registrationIds.length; i+=100) for (let offset=0;;offset+=1000) {
+    const page = checked(await db.from("pre_registration_members").select("pre_registration_id,name,phone")
+      .in("pre_registration_id", registrationIds.slice(i,i+100)).order("id").range(offset,offset+999), "연결 후보 명단 조회 실패") ?? [];
+    members.push(...page);
+    if (page.length < 1000) break;
+  }
+  return members;
+}
+export async function imwebDashboard(db: DB, seasonId: string, displayCandidates = true) {
   const [orders, registrations, attempts, state, autoIds] = await Promise.all([
     readOrders(db, seasonId),
     readRegistrations(db, seasonId),
@@ -222,15 +238,24 @@ export async function imwebDashboard(db: DB, seasonId: string) {
     db,
     orders.map((o) => o.order_no),
   );
+  const members = displayCandidates ? await readMatchingMembers(db, registrations.map((r) => r.id)) : [];
+  const displayRegs = registrations.map((r) => ({...r, manager_phone: maskedOrderPhone(r.manager_phone),
+    head_count: members.filter((m) => m.pre_registration_id===r.id).length}));
   const rows: OrderView[] = orders.map((o) => {
     const attempt = attempts.find((a) => a.order_no === o.order_no);
+    const link = links.find((l) => l.order_no === o.order_no);
+    const match = matchOrder(o, registrations, link);
+    // Preserve existing saved links; attendee matches are display-only and never automatic.
+    const registrationId = displayCandidates && link?.pre_registration_id && registrations.some((r) => r.id===link.pre_registration_id)
+      ? link.pre_registration_id : match.registration_id;
+    const candidates = displayCandidates ? orderLinkCandidates(o, registrations.map((r) => ({...r, head_count: members.filter((m) => m.pre_registration_id===r.id).length})), members) : match.candidates;
+    const attendeeMatch = candidates.some((c) => c.matched_member_name);
     return {
       ...o,
-      ...matchOrder(
-        o,
-        registrations,
-        links.find((l) => l.order_no === o.order_no),
-      ),
+      ...match,
+      registration_id: registrationId,
+      match_status: registrationId ? "linked" : attendeeMatch ? "review" : match.match_status,
+      candidates,
       notice: attempt
         ? {
             order_no: attempt.order_no,
@@ -252,7 +277,7 @@ export async function imwebDashboard(db: DB, seasonId: string) {
   return {
     seasonId,
     rows,
-    registrations,
+    registrations: displayRegs,
     syncedAt: checked(state, "동기화 시각 조회 실패")?.synced_at ?? null,
     templateReady,
     autoPaymentRegistrationIds: autoIds,
@@ -438,7 +463,8 @@ export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean) 
       }),
       "주문 사본 저장 실패. 기존 사본은 유지됩니다.",
     );
-    const dashboard = await imwebDashboard(db, seasonId);
+    // Candidate display must never change the existing automatic-payment inputs.
+    const dashboard = await imwebDashboard(db, seasonId, false);
     const candidates = imwebAutoPaymentCandidates(
       dashboard.rows, dashboard.registrations, dashboard.autoPaymentRegistrationIds,
     );
@@ -560,12 +586,13 @@ export async function rosterPreview(
   const groups = orderNos
       ? selectedRosterTargets(dashboard.rows, orderNos, true)
       : rosterTargets(dashboard.rows, true),
-    sentPhones: string[] = [];
+    sentPhones: string[] = [],
+    sentTimes: Record<string,string> = {};
   for (const g of groups.valid)
     if (attempts.some((a) => a.status === "sent" && a.recipient_hash)) {
       const h = await hash(g.phone);
-      if (attempts.some((a) => a.status === "sent" && a.recipient_hash === h))
-        sentPhones.push(g.phone);
+      const sentAttempt = attempts.find((a) => a.status === "sent" && a.recipient_hash === h);
+      if (sentAttempt) { sentPhones.push(g.phone); sentTimes[g.phone] = sentAttempt.attempted_at; }
     }
   const targets = orderNos
     ? selectedRosterTargets(dashboard.rows, orderNos, includeSent, sentPhones)
@@ -580,10 +607,12 @@ export async function rosterPreview(
         includeSent,
         sentPhones,
       );
+  const lists = rosterPreviewLists(dashboard.rows, targets.valid, includeSent, sentTimes, orderNos);
   const version = await hash(
     JSON.stringify([
       orderNos ? [...new Set(orderNos)].sort() : null,
       includeSent,
+      lists,
       exclusions.excluded,
       exclusions.reviewCount,
       targets.valid.map((g) => [
@@ -602,6 +631,7 @@ export async function rosterPreview(
   );
   return {
     targets,
+    ...lists,
     version,
     templateReady: dashboard.templateReady,
     count: targets.valid.length,
@@ -694,7 +724,7 @@ export async function sendRosterNotices(
                   pfId: config.pfId,
                   templateId: config.templateId,
                   disableSms: true,
-                  variables: { "#{교회명}": first.church_name, "#{담당자명}": first.manager_name },
+                  variables: { "#{교회명}": first.church_name, "#{담당자명}": rosterManagerName(first.manager_name) },
                 },
               },
             ],
