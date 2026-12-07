@@ -9,6 +9,10 @@ import {
   sendRosterNotices,
 } from "./imweb-orders.server";
 const auth = z.object({ password: z.string().default("") });
+const rosterInput = auth.extend({
+  includeSent: z.boolean(),
+  orderNos: z.array(z.string().min(1).max(80)).max(5000).optional(),
+});
 export const getImwebOrders = createServerFn({ method: "POST" })
   .inputValidator((v: unknown) => auth.strict().parse(v))
   .handler(async ({ data }) => {
@@ -33,26 +37,28 @@ export const setImwebOrderLink = createServerFn({ method: "POST" })
     return linkImwebOrder(db, seasonId, data.orderNo, data.registrationId);
   });
 export const previewRosterNotices = createServerFn({ method: "POST" })
-  .inputValidator((v: unknown) => auth.extend({ includeSent: z.boolean() }).strict().parse(v))
+  .inputValidator((v: unknown) => rosterInput.strict().parse(v))
   .handler(async ({ data }) => {
     const { db, seasonId } = await authorizeImweb(data.password, true);
-    const p = await rosterPreview(db, seasonId, data.includeSent);
+    const p = await rosterPreview(db, seasonId, data.includeSent, data.orderNos);
     return {
       version: p.version,
       count: p.count,
       orderCount: p.orderCount,
       invalid: p.invalid,
       templateReady: p.templateReady,
+      excluded: p.excluded,
+      reviewCount: p.reviewCount,
     };
   });
 export const sendImwebRosterNotices = createServerFn({ method: "POST" })
   .inputValidator((v: unknown) =>
-    auth
-      .extend({ includeSent: z.boolean(), version: z.string().regex(/^[a-f0-9]{64}$/) })
+    rosterInput
+      .extend({ version: z.string().regex(/^[a-f0-9]{64}$/) })
       .strict()
       .parse(v),
   )
   .handler(async ({ data }) => {
     const { db, seasonId } = await authorizeImweb(data.password, true);
-    return sendRosterNotices(db, seasonId, data.includeSent, data.version);
+    return sendRosterNotices(db, seasonId, data.includeSent, data.version, data.orderNos);
   });

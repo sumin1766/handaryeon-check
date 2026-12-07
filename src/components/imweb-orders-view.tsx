@@ -1,13 +1,26 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Card } from "./ui/card";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Badge } from "./ui/badge";
 import { Checkbox } from "./ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "./ui/dialog";
-import { Search, RefreshCw, Link2, Send } from "lucide-react";
+import { Search, RefreshCw, Link2, Send, Download, Copy } from "lucide-react";
+import { useServerFn } from "@tanstack/react-start";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { previewRosterNotices, sendImwebRosterNotices } from "@/lib/imweb-orders.functions";
+import { getSessionPassword } from "@/lib/session-password";
 import { formatKst, krw } from "@/lib/format";
 import {
+  inOrderGroup,
+  orderGroupLabels,
+  orderExportHeaders,
+  orderExportRow,
+  orderClipboardRows,
+  orderPhone,
+  orderLodging,
+  type OrderGroupFilter,
   isMissingRoster,
   paymentLabel,
   filterOrderRows,
@@ -22,6 +35,8 @@ type Preview = {
   orderCount: number;
   invalid: { order_no: string; church_name: string; reason: string }[];
   templateReady: boolean;
+  excluded?: { cancelled: number; linked: number; invalid: number; sent: number; missing: number };
+  reviewCount?: number;
 };
 export type OrdersViewProps = {
   rows: OrderView[];
@@ -45,7 +60,14 @@ export function ImwebOrdersView(props: OrdersViewProps) {
     [missing, setMissing] = useState(false),
     [payment, setPayment] = useState<OrderPaymentFilter>("all"),
     [hideCancelled, setHideCancelled] = useState(false),
-    [includeSent, setIncludeSent] = useState(false);
+    [includeSent, setIncludeSent] = useState(false),
+    [group, setGroup] = useState<OrderGroupFilter | null>(null),
+    [selected, setSelected] = useState<string[]>([]),
+    [previewSelection, setPreviewSelection] = useState<string[] | null>(null),
+    [previewIncludeSent, setPreviewIncludeSent] = useState(false);
+  const selectedPreview = useServerFn(previewRosterNotices),
+    selectedSend = useServerFn(sendImwebRosterNotices),
+    qc = useQueryClient();
   const [linkOrder, setLinkOrder] = useState<OrderView | null>(null),
     [selectedId, setSelectedId] = useState(""),
     [preview, setPreview] = useState<Preview | null>(null),
@@ -56,26 +78,143 @@ export function ImwebOrdersView(props: OrdersViewProps) {
     missingCount = active.filter(isMissingRoster).length;
   const filtered = useMemo(
     () =>
-      filterOrderRows(props.rows, { query: q, missingOnly: missing, payment, hideCancelled })
-        .sort((a, b) =>
-          sort === "name"
-            ? a.church_name.localeCompare(b.church_name, "ko")
-            : sort === "status"
-              ? a.match_status.localeCompare(b.match_status)
-              : b.order_time.localeCompare(a.order_time),
-        ),
-    [props.rows, q, sort, missing, payment, hideCancelled],
+      filterOrderRows(props.rows, {
+        query: q,
+        missingOnly: missing,
+        payment,
+        hideCancelled,
+        group,
+      }).sort((a, b) =>
+        sort === "name"
+          ? a.church_name.localeCompare(b.church_name, "ko")
+          : sort === "status"
+            ? a.match_status.localeCompare(b.match_status)
+            : b.order_time.localeCompare(a.order_time),
+      ),
+    [props.rows, q, sort, missing, payment, hideCancelled, group],
   );
   const paymentCounts = useMemo(() => {
     const base = filterOrderRows(props.rows, {
-      query: q, missingOnly: missing, payment: "all", hideCancelled,
+      query: q,
+      missingOnly: missing,
+      payment: "all",
+      hideCancelled,
+      group,
     });
     return {
       all: base.length,
       card: base.filter((o) => ["card", "samsungpay"].includes(o.pay_type)).length,
       cash: base.filter((o) => o.pay_type === "cash").length,
     };
-  }, [props.rows, q, missing, hideCancelled]);
+  }, [props.rows, q, missing, hideCancelled, group]);
+  const visibleIds = useMemo(() => new Set(filtered.map((o) => o.order_no)), [filtered]);
+  const visibleSelected = selected.filter((id) => visibleIds.has(id));
+  useEffect(() => {
+    setSelected((ids) => ids.filter((id) => visibleIds.has(id)));
+  }, [visibleIds]);
+  const downloadExcel = async () => {
+    const ExcelJS = await import("exceljs");
+    const workbook = new ExcelJS.Workbook();
+    const write = (
+      sheet: import("exceljs").Worksheet,
+      rows: OrderView[],
+      col: number,
+      title: string,
+      lodgingColumn: boolean,
+    ) => {
+      sheet.getCell(1, col).value = title;
+      const headers = lodgingColumn ? [...orderExportHeaders, "숙박 구분"] : orderExportHeaders;
+      headers.forEach((h, i) => {
+        sheet.getCell(2, col + i).value = h;
+        sheet.getColumn(col + i).width = i === 5 ? 20 : 18;
+      });
+      rows.forEach((o, i) => {
+        const values = orderExportRow(o, i + 1, formatKst);
+        if (lodgingColumn) values.push(orderLodging(o));
+        values.forEach((v, j) => {
+          sheet.getCell(i + 3, col + j).value = v;
+        });
+      });
+      sheet.getRow(1).font = { bold: true, size: 14 };
+      sheet.getRow(2).font = { bold: true };
+      sheet.views = [{ state: "frozen", ySplit: 2 }];
+    };
+    if (group === "cancelled" || group === "unpaid") {
+      write(
+        workbook.addWorksheet(orderGroupLabels[group]),
+        filtered,
+        1,
+        orderGroupLabels[group],
+        true,
+      );
+    } else {
+      const sheet = workbook.addWorksheet("신청자");
+      const activeRows = filtered.filter((o) => o.status !== "CANCEL");
+      write(
+        sheet,
+        activeRows.filter((o) => o.prod_no.includes(15)),
+        1,
+        "숙박 신청자",
+        false,
+      );
+      write(
+        sheet,
+        activeRows.filter((o) => o.prod_no.includes(16)),
+        orderExportHeaders.length + 2,
+        "비숙박 신청자",
+        false,
+      );
+      const cancelledRows = filtered.filter((o) => o.status === "CANCEL");
+      if (cancelledRows.length)
+        write(workbook.addWorksheet("취소"), cancelledRows, 1, "취소", true);
+    }
+    const buffer = await workbook.xlsx.writeBuffer();
+    const url = URL.createObjectURL(
+      new Blob([buffer], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      }),
+    );
+    const link = document.createElement("a");
+    link.href = url;
+    const date = new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "Asia/Seoul",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    })
+      .format(new Date())
+      .replace(/[-:]/g, "")
+      .replace(" ", "_");
+    link.download = `홈페이지신청_${group ? orderGroupLabels[group] : "전체"}_${date}.xlsx`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const copyText = async (unpaid: boolean) => {
+    const text = unpaid
+      ? [
+          `회비 미납 ${filtered.length}건 · 합계 ${filtered.reduce((n, o) => n + o.total_price, 0).toLocaleString("ko-KR")}원`,
+          ...filtered.map(
+            (o) =>
+              `${o.church_name} / ${o.manager_name} / ${orderPhone(o.manager_phone)} / ${o.quantity}명 / ${o.total_price.toLocaleString("ko-KR")}원`,
+          ),
+        ].join("\n")
+      : orderClipboardRows(filtered, formatKst);
+    await navigator.clipboard.writeText(text);
+    toast.success(unpaid ? "텍스트를 복사했습니다." : "CSV를 복사했습니다.");
+  };
+  const openPreview = async (ids: string[] | null) => {
+    const result = ids
+      ? await selectedPreview({
+          data: { password: getSessionPassword() ?? "", includeSent, orderNos: ids },
+        })
+      : await props.onPreview(includeSent);
+    setPreviewSelection(ids);
+    setPreviewIncludeSent(includeSent);
+    setPreview(result);
+  };
   const run = async (fn: () => Promise<void>) => {
     setPending(true);
     setLocalError(null);
@@ -166,7 +305,13 @@ export function ImwebOrdersView(props: OrdersViewProps) {
         >
           명단 미제출 {missingCount}
         </Button>
-        {([["all", "전체"], ["card", "카드"], ["cash", "입금"]] as const).map(([key, label]) => (
+        {(
+          [
+            ["all", "전체"],
+            ["card", "카드"],
+            ["cash", "입금"],
+          ] as const
+        ).map(([key, label]) => (
           <Button
             key={key}
             size="sm"
@@ -187,11 +332,27 @@ export function ImwebOrdersView(props: OrdersViewProps) {
               size="sm"
               variant="outline"
               disabled={!props.templateReady || pending || props.busy || props.syncing}
-              onClick={() => void run(async () => setPreview(await props.onPreview(includeSent)))}
+              onClick={() => void run(() => openPreview(null))}
             >
               <Send className="h-4 w-4" />
-              명단 제출 안내 발송
+              명단 미제출 전체 발송
             </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={
+                !props.templateReady ||
+                !visibleSelected.length ||
+                pending ||
+                props.busy ||
+                props.syncing
+              }
+              onClick={() => void run(() => openPreview([...visibleSelected]))}
+            >
+              <Send className="h-4 w-4" />
+              선택 발송({visibleSelected.length})
+            </Button>
+            <span className="text-xs text-muted-foreground">선택 {visibleSelected.length}건</span>
             <label className="flex items-center gap-2 text-xs">
               <Checkbox
                 checked={includeSent}
@@ -206,10 +367,73 @@ export function ImwebOrdersView(props: OrdersViewProps) {
           </>
         )}
       </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {(Object.keys(orderGroupLabels) as OrderGroupFilter[]).map((key) => (
+          <Button
+            key={key}
+            className="min-h-12 px-5"
+            variant={group === key ? "default" : "outline"}
+            aria-pressed={group === key}
+            disabled={key === "unpaid" && (props.syncing || props.busy || pending)}
+            onClick={() => {
+              const next = group === key ? null : key;
+              setGroup(next);
+              if (next === "unpaid") props.onSync();
+            }}
+          >
+            {key === "unpaid" && props.syncing && <RefreshCw className="h-4 w-4 animate-spin" />}
+            {orderGroupLabels[key]} {props.rows.filter((o) => inOrderGroup(o, key)).length}
+            {key === "unpaid" && props.syncing ? " · 동기화 중…" : ""}
+          </Button>
+        ))}
+        <div className="ml-auto flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            disabled={props.loading || props.syncing || pending}
+            onClick={() => void run(downloadExcel)}
+          >
+            <Download className="h-4 w-4" />
+            엑셀 다운로드
+          </Button>
+          <Button
+            variant="outline"
+            disabled={props.loading || props.syncing}
+            onClick={() => void run(() => copyText(false))}
+          >
+            <Copy className="h-4 w-4" />
+            CSV 복사
+          </Button>
+          {group === "unpaid" && (
+            <Button
+              variant="outline"
+              disabled={props.syncing}
+              onClick={() => void run(() => copyText(true))}
+            >
+              <Copy className="h-4 w-4" />
+              텍스트 복사
+            </Button>
+          )}
+        </div>
+      </div>
       <Card className="overflow-x-auto">
         <table className="w-full text-sm [&_td]:align-top">
           <thead className="bg-muted/50 text-left">
             <tr>
+              <th className="px-3 py-2">
+                <Checkbox
+                  aria-label="보이는 주문 전체 선택"
+                  checked={
+                    filtered.length > 0 && visibleSelected.length === filtered.length
+                      ? true
+                      : visibleSelected.length
+                        ? "indeterminate"
+                        : false
+                  }
+                  onCheckedChange={(v) =>
+                    setSelected(v === true ? filtered.map((o) => o.order_no) : [])
+                  }
+                />
+              </th>
               {[
                 "교회명",
                 "교단명",
@@ -230,108 +454,124 @@ export function ImwebOrdersView(props: OrdersViewProps) {
             </tr>
           </thead>
           <tbody>
-            {props.loading && (
+            {(props.loading || (group === "unpaid" && props.syncing)) && (
               <tr>
-                <td colSpan={11} className="p-6 text-muted-foreground">
+                <td colSpan={12} className="p-6 text-muted-foreground">
                   불러오는 중…
                 </td>
               </tr>
             )}
-            {!props.loading && !filtered.length && (
+            {!props.loading && !(group === "unpaid" && props.syncing) && !filtered.length && (
               <tr>
-                <td colSpan={11} className="p-6 text-muted-foreground">
+                <td colSpan={12} className="p-6 text-muted-foreground">
                   해당하는 주문이 없습니다
                 </td>
               </tr>
             )}
-            {filtered.map((o) => (
-              <tr
-                key={o.order_no}
-                className={`border-t ${o.status === "CANCEL" ? "bg-muted text-muted-foreground" : ""}`}
-              >
-                <td className="whitespace-nowrap px-3 py-3 font-medium">{o.church_name || "-"}</td>
-                <td className="px-3 py-3">{o.denomination || "-"}</td>
-                <td className="whitespace-nowrap px-3 py-3">{o.manager_name || "-"}</td>
-                <td className="whitespace-nowrap px-3 py-3">
-                  {o.manager_phone || "-"}
-                  {!/^010[0-9]{8}$/.test(o.manager_phone) && (
-                    <div className="text-xs text-destructive">번호 오류</div>
-                  )}
-                </td>
-                <td className="whitespace-nowrap px-3 py-3">{o.quantity}명</td>
-                <td className="whitespace-nowrap px-3 py-3">{krw(o.total_price)}</td>
-                <td className="whitespace-nowrap px-3 py-3">
-                  {o.prod_no.includes(15) && o.prod_no.includes(16)
-                    ? "숙박·비숙박"
-                    : o.prod_no.includes(15)
-                      ? "숙박"
-                      : "비숙박"}
-                </td>
-                <td className="px-3 py-3">
-                  <div className="flex flex-col items-start gap-1">
-                    <Badge
-                      variant="secondary"
-                      className={
-                        o.match_status === "linked"
-                          ? "bg-chart-2/15 text-chart-2"
-                          : o.match_status === "review"
-                            ? "bg-chart-3/15 text-chart-3"
-                            : "bg-muted text-muted-foreground"
+            {!(group === "unpaid" && props.syncing) &&
+              filtered.map((o) => (
+                <tr
+                  key={o.order_no}
+                  className={`border-t ${o.status === "CANCEL" ? "bg-muted text-muted-foreground" : ""}`}
+                >
+                  <td className="px-3 py-3">
+                    <Checkbox
+                      aria-label={`${o.church_name} 주문 선택`}
+                      checked={visibleSelected.includes(o.order_no)}
+                      onCheckedChange={(v) =>
+                        setSelected((ids) =>
+                          v === true
+                            ? [...new Set([...ids, o.order_no])]
+                            : ids.filter((id) => id !== o.order_no),
+                        )
                       }
-                    >
-                      {o.match_status === "linked"
-                        ? "명단 제출됨"
-                        : o.match_status === "review"
-                          ? "확인 필요"
-                          : "명단 미제출"}
-                    </Badge>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={pending || props.busy || props.syncing}
-                      onClick={() => {
-                        setLinkOrder(o);
-                        setSelectedId(o.registration_id ?? "");
-                      }}
-                    >
-                      <Link2 className="h-3 w-3" />
-                      {o.registration_id ? "연결 변경" : "연결"}
-                    </Button>
-                    {o.notice && (
-                      <Badge
-                        variant={o.notice.status === "failed" ? "destructive" : "outline"}
-                        title={o.notice.reason ?? undefined}
-                      >
-                        {o.notice.status === "sent"
-                          ? `안내 발송됨 ${shortTime(o.notice.attempted_at)}`
-                          : o.notice.status === "sending"
-                            ? "발송 확인 중"
-                            : "실패"}
-                      </Badge>
+                    />
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-3 font-medium">
+                    {o.church_name || "-"}
+                  </td>
+                  <td className="px-3 py-3">{o.denomination || "-"}</td>
+                  <td className="whitespace-nowrap px-3 py-3">{o.manager_name || "-"}</td>
+                  <td className="whitespace-nowrap px-3 py-3">
+                    {o.manager_phone || "-"}
+                    {!/^010[0-9]{8}$/.test(o.manager_phone) && (
+                      <div className="text-xs text-destructive">번호 오류</div>
                     )}
-                  </div>
-                </td>
-                <td className="whitespace-nowrap px-3 py-3">
-                  <Badge variant="outline">{paymentLabel(o)}</Badge>
-                  {o.status === "STANDBY" && o.payment_time && (
-                    <div className="mt-1 text-xs text-muted-foreground">
-                      {shortTime(o.payment_time)}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-3">{o.quantity}명</td>
+                  <td className="whitespace-nowrap px-3 py-3">{krw(o.total_price)}</td>
+                  <td className="whitespace-nowrap px-3 py-3">
+                    {o.prod_no.includes(15) && o.prod_no.includes(16)
+                      ? "숙박·비숙박"
+                      : o.prod_no.includes(15)
+                        ? "숙박"
+                        : "비숙박"}
+                  </td>
+                  <td className="px-3 py-3">
+                    <div className="flex flex-col items-start gap-1">
+                      <Badge
+                        variant="secondary"
+                        className={
+                          o.match_status === "linked"
+                            ? "bg-chart-2/15 text-chart-2"
+                            : o.match_status === "review"
+                              ? "bg-chart-3/15 text-chart-3"
+                              : "bg-muted text-muted-foreground"
+                        }
+                      >
+                        {o.match_status === "linked"
+                          ? "명단 제출됨"
+                          : o.match_status === "review"
+                            ? "확인 필요"
+                            : "명단 미제출"}
+                      </Badge>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={pending || props.busy || props.syncing}
+                        onClick={() => {
+                          setLinkOrder(o);
+                          setSelectedId(o.registration_id ?? "");
+                        }}
+                      >
+                        <Link2 className="h-3 w-3" />
+                        {o.registration_id ? "연결 변경" : "연결"}
+                      </Button>
+                      {o.notice && (
+                        <Badge
+                          variant={o.notice.status === "failed" ? "destructive" : "outline"}
+                          title={o.notice.reason ?? undefined}
+                        >
+                          {o.notice.status === "sent"
+                            ? `안내 발송됨 ${shortTime(o.notice.attempted_at)}`
+                            : o.notice.status === "sending"
+                              ? "발송 확인 중"
+                              : "실패"}
+                        </Badge>
+                      )}
                     </div>
-                  )}
-                </td>
-                <td className="whitespace-nowrap px-3 py-3 text-xs text-muted-foreground">
-                  {formatKst(o.order_time)}
-                </td>
-                <td className={`px-3 py-3 ${o.status === "CANCEL" ? "text-destructive" : ""}`}>
-                  <Checkbox
-                    checked={o.status === "CANCEL"}
-                    disabled
-                    aria-label={`${o.church_name} 취소 여부`}
-                  />
-                  {o.status === "CANCEL" && <div className="text-xs text-destructive">취소</div>}
-                </td>
-              </tr>
-            ))}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-3">
+                    <Badge variant="outline">{paymentLabel(o)}</Badge>
+                    {o.status === "STANDBY" && o.payment_time && (
+                      <div className="mt-1 text-xs text-muted-foreground">
+                        {shortTime(o.payment_time)}
+                      </div>
+                    )}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-3 text-xs text-muted-foreground">
+                    {formatKst(o.order_time)}
+                  </td>
+                  <td className={`px-3 py-3 ${o.status === "CANCEL" ? "text-destructive" : ""}`}>
+                    <Checkbox
+                      checked={o.status === "CANCEL"}
+                      disabled
+                      aria-label={`${o.church_name} 취소 여부`}
+                    />
+                    {o.status === "CANCEL" && <div className="text-xs text-destructive">취소</div>}
+                  </td>
+                </tr>
+              ))}
           </tbody>
         </table>
       </Card>
@@ -408,8 +648,17 @@ export function ImwebOrdersView(props: OrdersViewProps) {
             {preview?.count ?? 0}건
           </p>
           <p className="text-sm text-muted-foreground">
-            {includeSent ? "이미 보낸 곳 포함" : "처음 발송하는 곳만"} · 대체문자 없음
+            {previewIncludeSent ? "이미 보낸 곳 포함" : "처음 발송하는 곳만"} · 대체문자 없음
           </p>
+          {preview?.excluded && (
+            <p className="text-sm text-muted-foreground">
+              제외 {Object.values(preview.excluded).reduce((n, v) => n + v, 0)}건 · 취소{" "}
+              {preview.excluded.cancelled} / 명단 제출됨 {preview.excluded.linked} / 번호 오류{" "}
+              {preview.excluded.invalid} / 이미 보냄 {preview.excluded.sent}
+              {preview.excluded.missing > 0 ? ` / 조회 불가 ${preview.excluded.missing}` : ""}
+            </p>
+          )}
+          <p className="text-sm">확인 필요 포함 {preview?.reviewCount ?? 0}건</p>
           {preview?.invalid.map((o) => (
             <p key={o.order_no} className="text-sm text-destructive">
               {o.church_name} · 번호 오류
@@ -425,7 +674,18 @@ export function ImwebOrdersView(props: OrdersViewProps) {
               onClick={() =>
                 void run(async () => {
                   if (!preview) return;
-                  await props.onSend(includeSent, preview.version);
+                  if (previewSelection) {
+                    const result = await selectedSend({
+                      data: {
+                        password: getSessionPassword() ?? "",
+                        includeSent: previewIncludeSent,
+                        version: preview.version,
+                        orderNos: previewSelection,
+                      },
+                    });
+                    await qc.invalidateQueries({ queryKey: ["imweb-orders"] });
+                    toast.info(`성공 ${result.sent}건 · 실패 ${result.failed}건`);
+                  } else await props.onSend(previewIncludeSent, preview.version);
                   setPreview(null);
                 })
               }

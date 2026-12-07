@@ -1,7 +1,10 @@
 import { describe, test as it } from "node:test";
 import { strict as assert } from "node:assert";
 import {
-  imwebAutoPaymentCandidates, imwebNeedsDetail, imwebRosterEnabled, nextImwebOffset,
+  imwebAutoPaymentCandidates,
+  imwebNeedsDetail,
+  imwebRosterEnabled,
+  nextImwebOffset,
 } from "./imweb-orders.server";
 import {
   matchOrder,
@@ -9,6 +12,10 @@ import {
   autoPaidCandidates,
   rosterTargets,
   filterOrderRows,
+  inOrderGroup,
+  selectedRosterTargets,
+  orderExportRow,
+  orderClipboardRows,
   type OrderView,
   type OrderRegistration,
 } from "./imweb-orders";
@@ -183,5 +190,91 @@ describe("안내 대상 선정", () => {
   it("발송 이력 번호는 기본 제외, 포함 선택시 재발송 대상", () => {
     assert.equal(rosterTargets([order], false, ["01012345678"]).valid.length, 0);
     assert.equal(rosterTargets([order], true, ["01012345678"]).valid.length, 1);
+  });
+});
+describe("큰 필터와 선택 내보내기", () => {
+  it("숙박15·비숙박16·취소·cash PAY_WAIT를 구분하고 취소 선택은 숨김만 무시", () => {
+    const rows = [
+      order,
+      { ...order, order_no: "2", prod_no: [16], pay_type: "cash", status: "PAY_WAIT" },
+      { ...order, order_no: "3", status: "CANCEL" },
+    ];
+    assert.deepEqual(
+      rows.filter((o) => inOrderGroup(o, "lodging")).map((o) => o.order_no),
+      ["1"],
+    );
+    assert.deepEqual(
+      rows.filter((o) => inOrderGroup(o, "nonlodging")).map((o) => o.order_no),
+      ["2"],
+    );
+    assert.deepEqual(
+      rows.filter((o) => inOrderGroup(o, "unpaid")).map((o) => o.order_no),
+      ["2"],
+    );
+    const filters = {
+      query: "가교회",
+      missingOnly: false,
+      payment: "card" as const,
+      hideCancelled: true,
+      group: "cancelled" as const,
+    };
+    assert.deepEqual(
+      filterOrderRows(rows, filters).map((o) => o.order_no),
+      ["3"],
+    );
+    assert.deepEqual(filterOrderRows(rows, { ...filters, payment: "cash" }), []);
+  });
+  it("선택 발송은 확인 필요 허용, 취소·연결·오류·기발송 제외 및 번호 중복 합침", () => {
+    const rows = [
+      order,
+      { ...order, order_no: "2", match_status: "review" as const },
+      { ...order, order_no: "3", status: "CANCEL" },
+      { ...order, order_no: "4", registration_id: "a" },
+      { ...order, order_no: "5", manager_phone: "01112345678" },
+      {
+        ...order,
+        order_no: "6",
+        manager_phone: "01099999999",
+        notice: { order_no: "6", attempted_at: "", status: "sent", reason: null, message_id: null },
+      },
+    ];
+    const ids = rows.map((o) => o.order_no);
+    const targets = selectedRosterTargets(rows, ids, false);
+    assert.equal(targets.valid.length, 1);
+    assert.equal(targets.valid[0]?.orders.length, 2);
+    assert.equal(targets.reviewCount, 1);
+    assert.deepEqual(targets.excluded, {
+      cancelled: 1,
+      linked: 1,
+      invalid: 1,
+      sent: 1,
+      missing: 0,
+    });
+    assert.equal(selectedRosterTargets(rows, ids, true).valid.length, 2);
+    assert.equal(
+      selectedRosterTargets(rows, ["2"], false).valid[0]?.orders[0]?.match_status,
+      "review",
+    );
+    assert.equal(selectedRosterTargets(rows, ["1"], false, [order.manager_phone]).valid.length, 0);
+  });
+  it("내보내기는 입력 순서·지역·전화·금액을 보존하고 탭과 수식을 안전하게 복사", () => {
+    const second = {
+      ...order,
+      order_no: "2",
+      prod_no: [16],
+      region: "서울",
+      church_name: "=1+1\t교회",
+      status: "CANCEL",
+    };
+    const cells = orderExportRow(second, 1, (v) => v);
+    assert.equal(cells[3], "서울");
+    assert.equal(cells[5], "010-1234-5678");
+    assert.equal(cells[8], 40000);
+    const lines = orderClipboardRows([second, order], (v) => v).split("\n");
+    assert.equal(lines.length, 3);
+    assert.equal(lines[1]?.split("\t")[1], "'=1+1 교회");
+    assert.equal(lines[1]?.split("\t")[14], "2");
+    assert.equal(lines[2]?.split("\t")[14], "1");
+    assert.equal(lines[1]?.split("\t").length, 17);
   });
 });

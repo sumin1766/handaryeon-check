@@ -382,6 +382,8 @@ export type Database = {
           payment_time: string | null
           prod_no: number[]
           quantity: number
+          region: string | null
+          region_fetched_at: string | null
           season_id: string
           status: string
           synced_at: string
@@ -399,6 +401,8 @@ export type Database = {
           payment_time?: string | null
           prod_no: number[]
           quantity?: number
+          region?: string | null
+          region_fetched_at?: string | null
           season_id: string
           status: string
           synced_at: string
@@ -415,6 +419,8 @@ export type Database = {
           payment_time?: string | null
           prod_no?: number[]
           quantity?: number
+          region?: string | null
+          region_fetched_at?: string | null
           season_id?: string
           status?: string
           synced_at?: string
@@ -1120,6 +1126,15 @@ export type Database = {
         Returns: boolean
       }
       commit_imweb_sync: {
+        Args: {
+          p_links: Json
+          p_orders: Json
+          p_season: string
+          p_time: string
+        }
+        Returns: undefined
+      }
+      commit_imweb_sync_with_region: {
         Args: {
           p_links: Json
           p_orders: Json

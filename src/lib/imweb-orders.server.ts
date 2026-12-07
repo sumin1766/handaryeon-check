@@ -4,6 +4,7 @@ import type { Database, Json } from "@/integrations/supabase/types";
 import {
   matchOrder,
   rosterTargets,
+  selectedRosterTargets,
   autoPaidCandidates,
   paymentSummary,
   digitsOnly,
@@ -325,19 +326,23 @@ export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean) 
     const rawOrders: Obj[] = [];
     const nowSec = Math.floor(Date.now() / 1000);
     for (let from = IMWEB_ORDER_START_SEC; from <= nowSec; from += IMWEB_ORDER_WINDOW_SEC) {
-    const to = Math.min(from + IMWEB_ORDER_WINDOW_SEC - 1, nowSec);
-    for (let offset: number | null = 0; offset !== null;) {
-      await sleep(1050);
-      const body = await requestImweb("shop/orders", token, {
-        offset: String(offset), limit: "100", order_date_from: String(from), order_date_to: String(to),
-      });
-      const data = obj(body["data"]), pagination = obj(data["pagenation"]);
-      if (!Array.isArray(data["list"]) || pagination["data_count"] == null)
-        throw new Error("주문 페이지 확인 실패. 기존 사본은 유지됩니다.");
-      const page = data["list"].map(obj);
-      rawOrders.push(...page);
-      offset = nextImwebOffset(offset, page.length, Number(pagination["data_count"]));
-    }
+      const to = Math.min(from + IMWEB_ORDER_WINDOW_SEC - 1, nowSec);
+      for (let offset: number | null = 0; offset !== null; ) {
+        await sleep(1050);
+        const body = await requestImweb("shop/orders", token, {
+          offset: String(offset),
+          limit: "100",
+          order_date_from: String(from),
+          order_date_to: String(to),
+        });
+        const data = obj(body["data"]),
+          pagination = obj(data["pagenation"]);
+        if (!Array.isArray(data["list"]) || pagination["data_count"] == null)
+          throw new Error("주문 페이지 확인 실패. 기존 사본은 유지됩니다.");
+        const page = data["list"].map(obj);
+        rawOrders.push(...page);
+        offset = nextImwebOffset(offset, page.length, Number(pagination["data_count"]));
+      }
     }
     const [old, regs] = await Promise.all([
       readOrders(db, seasonId),
@@ -354,7 +359,8 @@ export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean) 
         existing = saved.get(orderNo),
         total = num(payment["total_price"]);
       // The actual v2 list currently omits status. Never skip a status read in that case.
-      const needsDetail = imwebNeedsDetail(existing, str(raw["status"]), total);
+      const needsDetail =
+        !existing?.region_fetched_at || imwebNeedsDetail(existing, str(raw["status"]), total);
       let order = existing;
       if (needsDetail) {
         await sleep(Math.max(0, 260 - (Date.now() - lastDetail)));
@@ -400,10 +406,18 @@ export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean) 
           denomination: formValue(raw, "교단") || formValue(raw, "교단명"),
           manager_name: formValue(raw, "신청자(담당자)이름"),
           manager_phone: digitsOnly(formValue(raw, "신청자(담당자) 연락처")),
+          region: formValue(raw, "지역"),
+          region_fetched_at: now,
           synced_at: now,
         };
       }
-      if (order) pending.push({ ...order, synced_at: now });
+      if (order)
+        pending.push({
+          ...order,
+          region: formValue(raw, "지역"),
+          region_fetched_at: now,
+          synced_at: now,
+        });
     }
     const links = await readLinks(
       db,
@@ -416,7 +430,7 @@ export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean) 
         pre_registration_id: matchOrder(o, regs).registration_id,
       }));
     checked(
-      await db.rpc("commit_imweb_sync", {
+      await db.rpc("commit_imweb_sync_with_region", {
         p_season: seasonId,
         p_orders: pending as unknown as Json,
         p_links: automatic as unknown as Json,
@@ -535,10 +549,17 @@ async function hash(value: string) {
     .map((v) => v.toString(16).padStart(2, "0"))
     .join("");
 }
-export async function rosterPreview(db: DB, seasonId: string, includeSent: boolean) {
+export async function rosterPreview(
+  db: DB,
+  seasonId: string,
+  includeSent: boolean,
+  orderNos?: string[],
+) {
   const dashboard = await imwebDashboard(db, seasonId),
     attempts = await readAttempts(db, seasonId);
-  const groups = rosterTargets(dashboard.rows, true),
+  const groups = orderNos
+      ? selectedRosterTargets(dashboard.rows, orderNos, true)
+      : rosterTargets(dashboard.rows, true),
     sentPhones: string[] = [];
   for (const g of groups.valid)
     if (attempts.some((a) => a.status === "sent" && a.recipient_hash)) {
@@ -546,9 +567,25 @@ export async function rosterPreview(db: DB, seasonId: string, includeSent: boole
       if (attempts.some((a) => a.status === "sent" && a.recipient_hash === h))
         sentPhones.push(g.phone);
     }
-  const targets = rosterTargets(dashboard.rows, includeSent, sentPhones);
+  const targets = orderNos
+    ? selectedRosterTargets(dashboard.rows, orderNos, includeSent, sentPhones)
+    : rosterTargets(dashboard.rows, includeSent, sentPhones);
+  const exclusions = orderNos
+    ? selectedRosterTargets(dashboard.rows, orderNos, includeSent, sentPhones)
+    : selectedRosterTargets(
+        dashboard.rows.filter((o) => o.match_status === "missing"),
+        dashboard.rows
+          .filter((o) => o.match_status === "missing" && o.status !== "CANCEL")
+          .map((o) => o.order_no),
+        includeSent,
+        sentPhones,
+      );
   const version = await hash(
-    JSON.stringify(
+    JSON.stringify([
+      orderNos ? [...new Set(orderNos)].sort() : null,
+      includeSent,
+      exclusions.excluded,
+      exclusions.reviewCount,
       targets.valid.map((g) => [
         g.phone,
         g.orders.map((o) => [
@@ -557,9 +594,11 @@ export async function rosterPreview(db: DB, seasonId: string, includeSent: boole
           o.manager_name,
           o.status,
           o.notice?.attempted_at,
+          o.registration_id,
+          o.match_status,
         ]),
       ]),
-    ),
+    ]),
   );
   return {
     targets,
@@ -567,6 +606,8 @@ export async function rosterPreview(db: DB, seasonId: string, includeSent: boole
     templateReady: dashboard.templateReady,
     count: targets.valid.length,
     orderCount: targets.valid.reduce((n, g) => n + g.orders.length, 0),
+    excluded: exclusions.excluded,
+    reviewCount: exclusions.reviewCount,
     invalid: targets.invalid.map((o) => ({
       order_no: o.order_no,
       church_name: o.church_name,
@@ -579,6 +620,7 @@ export async function sendRosterNotices(
   seasonId: string,
   includeSent: boolean,
   version: string,
+  orderNos?: string[],
 ) {
   const owner = crypto.randomUUID(),
     key = "imweb-sync";
@@ -590,7 +632,7 @@ export async function sendRosterNotices(
   )
     throw new Error("처리 중입니다.");
   try {
-    const preview = await rosterPreview(db, seasonId, includeSent);
+    const preview = await rosterPreview(db, seasonId, includeSent, orderNos);
     if (!preview.templateReady) throw new Error("템플릿 승인 대기");
     if (preview.version !== version) throw new Error("대상이 변경되었습니다. 다시 확인해 주세요.");
     const config = {
