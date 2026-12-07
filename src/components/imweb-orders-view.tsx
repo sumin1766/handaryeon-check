@@ -20,6 +20,9 @@ import {
   orderClipboardRows,
   orderPhone,
   orderLodging,
+  digitsOnly,
+  rosterTargets,
+  selectedRosterTargets,
   type OrderGroupFilter,
   isMissingRoster,
   paymentLabel,
@@ -56,6 +59,10 @@ export type OrdersViewProps = {
   onSend: (includeSent: boolean, version: string) => Promise<void>;
 };
 const shortTime = (v: string | null) => (v ? formatKst(v).slice(5, 16) : "-");
+const maskPhone = (v: string) => {
+  const d = digitsOnly(v);
+  return d.length >= 8 ? `${d.slice(0, 3)}-****-${d.slice(-4)}` : "";
+};
 export function ImwebOrdersView(props: OrdersViewProps) {
   const [q, setQ] = useState(""),
     [sort, setSort] = useState<"recent" | "name" | "status">("recent"),
@@ -226,6 +233,30 @@ export function ImwebOrdersView(props: OrdersViewProps) {
     await navigator.clipboard.writeText(text);
     toast.success(unpaid ? "텍스트를 복사했습니다." : "CSV를 복사했습니다.");
   };
+  const previewGroups = useMemo(() => {
+    if (!preview) return [] as { phone: string; orders: OrderView[] }[];
+    return (
+      previewSelection
+        ? selectedRosterTargets(props.rows, previewSelection, previewIncludeSent)
+        : rosterTargets(props.rows, previewIncludeSent)
+    ).valid;
+  }, [preview, previewSelection, previewIncludeSent, props.rows]);
+  const previewMerged = (preview?.orderCount ?? 0) - (preview?.count ?? 0);
+  const previewResend = previewIncludeSent
+    ? previewGroups.filter((g) => g.orders.some((o) => o.notice?.status === "sent")).length
+    : 0;
+  const previewExcludedText = useMemo(() => {
+    const e = preview?.excluded;
+    if (!e) return "";
+    const parts: string[] = [];
+    if (e.cancelled > 0) parts.push(`취소 ${e.cancelled}`);
+    if (e.linked > 0) parts.push(`명단 제출됨 ${e.linked}`);
+    if (e.invalid > 0) parts.push(`번호 오류 ${e.invalid}`);
+    if (e.sent > 0) parts.push(`이미 보냄 ${e.sent}`);
+    if (e.missing > 0) parts.push(`조회 불가 ${e.missing}`);
+    const total = e.cancelled + e.linked + e.invalid + e.sent + e.missing;
+    return total > 0 ? `보내지 않는 곳 ${total}곳: ${parts.join(" · ")}` : "";
+  }, [preview]);
   const openPreview = async (ids: string[] | null) => {
     const result = ids
       ? await selectedPreview({
@@ -673,27 +704,53 @@ export function ImwebOrdersView(props: OrdersViewProps) {
           <DialogHeader>
             <DialogTitle>명단 제출 안내 발송 확인</DialogTitle>
           </DialogHeader>
-          <p>
-            {preview?.orderCount ?? 0}건 · 연락처 중복 제외 {preview?.count ?? 0}곳, 예상 발송{" "}
-            {preview?.count ?? 0}건
+          <p className="text-base font-semibold">
+            {preview?.count ?? 0}곳에 '명단 제출 안내' 알림톡을 보냅니다
           </p>
-          <p className="text-sm text-muted-foreground">
-            {previewIncludeSent ? "이미 보낸 곳 포함" : "처음 발송하는 곳만"} · 대체문자 없음
+          {previewGroups.length > 0 && (
+            <div className="max-h-56 space-y-1 overflow-y-auto rounded-md border p-2">
+              {previewGroups.slice(0, 10).map((g) => (
+                <p key={g.phone} className="text-sm">
+                  {g.orders[0]?.church_name} · {g.orders[0]?.manager_name} · {maskPhone(g.phone)}
+                </p>
+              ))}
+              {previewGroups.length > 10 && (
+                <p className="text-xs text-muted-foreground">
+                  외 {previewGroups.length - 10}곳
+                </p>
+              )}
+            </div>
+          )}
+          <p className="text-xs text-muted-foreground">
+            참가자 명단을 1월 6일(수)까지 제출해 달라는 안내 + [명단 제출하기] 버튼
           </p>
-          {preview?.excluded && (
+          {previewExcludedText && (
+            <p className="text-sm text-muted-foreground">{previewExcludedText}</p>
+          )}
+          {previewMerged > 0 && (
             <p className="text-sm text-muted-foreground">
-              제외 {Object.values(preview.excluded).reduce((n, v) => n + v, 0)}건 · 취소{" "}
-              {preview.excluded.cancelled} / 명단 제출됨 {preview.excluded.linked} / 번호 오류{" "}
-              {preview.excluded.invalid} / 이미 보냄 {preview.excluded.sent}
-              {preview.excluded.missing > 0 ? ` / 조회 불가 ${preview.excluded.missing}` : ""}
+              같은 연락처 {previewMerged}건은 1건으로 합쳐 보냅니다
             </p>
           )}
-          <p className="text-sm">확인 필요 포함 {preview?.reviewCount ?? 0}건</p>
+          {(preview?.reviewCount ?? 0) > 0 && (
+            <p className="text-sm text-amber-900 dark:text-amber-200">
+              연결 확인이 안 된 곳 {preview?.reviewCount ?? 0}곳 포함
+            </p>
+          )}
+          {previewResend > 0 && (
+            <p className="text-sm text-muted-foreground">
+              이미 보낸 곳 {previewResend}곳에 다시 보냅니다
+            </p>
+          )}
           {preview?.invalid.map((o) => (
             <p key={o.order_no} className="text-sm text-destructive">
               {o.church_name} · 번호 오류
             </p>
           ))}
+          <p className="text-xs text-muted-foreground">
+            예상 비용 약 {((preview?.count ?? 0) * 13).toLocaleString("ko-KR")}원(건당 13원) ·
+            알림톡 실패 시 문자로 대체되지 않습니다
+          </p>
           {localError && <p className="text-sm text-destructive">{localError}</p>}
           <DialogFooter>
             <Button variant="outline" disabled={pending} onClick={() => setPreview(null)}>
@@ -720,7 +777,11 @@ export function ImwebOrdersView(props: OrdersViewProps) {
                 })
               }
             >
-              {pending ? "발송 중…" : "확인 후 발송"}
+              {pending
+                ? "발송 중…"
+                : (preview?.count ?? 0) > 0
+                  ? `${preview?.count ?? 0}곳에 발송`
+                  : "보낼 곳이 없습니다"}
             </Button>
           </DialogFooter>
         </DialogContent>
