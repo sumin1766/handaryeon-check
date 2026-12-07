@@ -49,6 +49,7 @@ export function BasicInfoEditButton({ password, reg, disabled }: { password: str
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["pre-reg-admin"] }),
         qc.invalidateQueries({ queryKey: ["pre-reg-admin-changes", reg.id] }),
+        qc.invalidateQueries({ queryKey: ["handover-notes"] }),
       ]);
       toast.success(res.churchNote ? `기본 정보를 수정했습니다. (${res.churchNote})` : "기본 정보를 수정했습니다.");
       setOpen(false);

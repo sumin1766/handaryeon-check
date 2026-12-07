@@ -1,6 +1,7 @@
 // 관리자용 접수 기본 정보(교회명·교단·담당자명·연락처) 수정 — 입력 검증과 서버 처리.
 // 처리 함수는 db를 주입받아 서버(*.functions.ts)와 테스트에서 함께 쓴다.
 import { z } from "zod";
+import { managerChanged } from "./pre-registration-handover";
 
 export const basicInfoSchema = z.object({
   password: z.string().min(1),
@@ -85,6 +86,15 @@ async function applyEdit(db: Db, id: string, next: BasicInfoValues, role: string
     const sole = (linked ?? []).every((r: { id: string }) => r.id === reg.id);
     if (c && c.season_id === reg.season_id && c.source === "pre" && (c.primary_pre_registration_id === reg.id || sole)) church = c;
     else churchNote = "교회 정보는 변경되지 않음";
+  }
+
+  // 담당자 변경 시: 보관 기록이 없을 때만 바꾸기 직전 값을 저장(맨 처음 값 유지). 실패하면 변경하지 않는다.
+  if (managerChanged(before, next)) {
+    const { error: hoErr } = await db.from("pre_registration_handover_notes").upsert(
+      { pre_registration_id: reg.id, original_manager_name: reg.manager_name, original_manager_phone: String(reg.manager_phone ?? "").replace(/\D/g, "") || null },
+      { onConflict: "pre_registration_id", ignoreDuplicates: true },
+    );
+    if (hoErr) throw new Error("명단 제출 시 담당자 기록 저장에 실패해 담당자를 변경하지 않았습니다.");
   }
 
   const { error: regErr } = await db.from("pre_registrations").update(next).eq("id", reg.id);

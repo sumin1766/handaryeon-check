@@ -778,16 +778,16 @@ export function ImwebOrdersView(props: OrdersViewProps) {
                 );
               })}
             </section>
-            {!!preview?.excludedRows.length && (
+            {(() => { const n = preview ? preview.excludedRows.filter((o) => !promoted.includes(o)).length + preview!.recipients.filter((o) => demoted.has(o.order_no)).length : 0; return n > 0 && (
               <section className="space-y-2">
-                <h3 className="text-sm font-semibold">보내지 않는 곳 ({preview.excludedRows.length})</h3>
-                {preview.recipients.filter((o) => demoted.has(o.order_no)).map((o) => (
+                <h3 className="text-sm font-semibold">보내지 않는 곳 ({n})</h3>
+                {preview!.recipients.filter((o) => demoted.has(o.order_no)).map((o) => (
                   <div key={o.order_no} className="text-sm text-destructive">
                     <p>{o.church_name} · {o.manager_name} · 번호 오류</p>
                     <ContactInputs value={editOf(o.order_no)} onChange={(v) => setEdit(o.order_no, v)} />
                   </div>
                 ))}
-                {preview.excludedRows.filter((o) => !promoted.includes(o)).map((o) => (
+                {preview!.excludedRows.filter((o) => !promoted.includes(o)).map((o) => (
                   <div key={o.order_no}>
                   <p className={`text-sm ${({invalid:"text-destructive",cancelled:"text-chart-4",linked:"text-chart-2",duplicate:"text-chart-1",sent:"text-chart-3",review:"text-chart-5",missing:"text-muted-foreground"})[o.reason]}`}>
                     {o.church_name} · {o.manager_name} · {({cancelled:"취소",linked:"명단 제출됨",invalid:"번호 오류",sent:"이미 보냄",duplicate:"같은 연락처 중복",review:"연결 확인 필요",missing:"조회 불가"})[o.reason]}
@@ -801,7 +801,7 @@ export function ImwebOrdersView(props: OrdersViewProps) {
                   </div>
                 ))}
               </section>
-            )}
+            ); })()}
           </div>
           <p className="text-xs text-muted-foreground">
             참가자 명단을 1월 6일(수)까지 제출해 달라는 안내 + [명단 제출하기] 버튼

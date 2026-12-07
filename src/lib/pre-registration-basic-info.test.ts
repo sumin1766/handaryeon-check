@@ -18,7 +18,7 @@ function makeDb(opts: { role?: string; locked?: boolean; churchFail?: boolean } 
       { id: "C1", season_id: "S", source: "pre", primary_pre_registration_id: "P2", name: "나교회", denomination: "예장합동", contact_name: "이", phone: "01033334444", memo: "메모", is_checked_in: true },
       { id: "C2", season_id: "S", source: "pre", primary_pre_registration_id: "P3", name: "다교회", denomination: null, contact_name: "박", phone: "01055556666", memo: null, is_checked_in: false },
     ],
-    pre_registration_changes: [], people: [{ id: "X", pre_registration_id: "P2" }],
+    pre_registration_changes: [], pre_registration_handover_notes: [], people: [{ id: "X", pre_registration_id: "P2" }],
   };
   const rpcCalls: string[] = [];
   const q = (table: string) => {
@@ -28,6 +28,7 @@ function makeDb(opts: { role?: string; locked?: boolean; churchFail?: boolean } 
       select: () => b, eq: (k: string, v: unknown) => { filters.push([k, v]); return b; },
       update: (p: Row) => { op = "update"; payload = p; return b; },
       insert: (p: Row) => { t[table]!.push(p); return Promise.resolve({ error: null }); },
+      upsert: (p: Row) => { if (!t[table]!.some((r) => r["pre_registration_id"] === p["pre_registration_id"])) t[table]!.push(p); return Promise.resolve({ error: null }); },
       maybeSingle: () => Promise.resolve({ data: rows()[0] ?? null }),
       then: (res: any) => {
         if (op === "update") {
@@ -74,6 +75,15 @@ describe("관리자 접수 기본 정보 수정", () => {
     assert.throws(() => normalizeBasicInfo(input("P1", { churchName: "  " })));
     assert.throws(() => normalizeBasicInfo(input("P1", { managerName: " " })));
     assert.equal(normalizeBasicInfo(input("P1")).manager_phone, "01099998888");
+  });
+  it("담당자 변경 시 직전 담당자를 처음 한 번만 보관", async () => {
+    const { db, t } = makeDb({ role: "staff" });
+    await runBasicInfoEdit(db, { ...input("P1"), managerName: "새담당", managerPhone: "01099998888" });
+    await runBasicInfoEdit(db, { ...input("P1"), managerName: "또담당", managerPhone: "01012121212" });
+    const notes = t["pre_registration_handover_notes"]!;
+    assert.equal(notes.length, 1);
+    assert.equal(notes[0]!["original_manager_name"], "김");
+    assert.equal(notes[0]!["original_manager_phone"], "01011112222");
   });
   it("검토대기 수정: 상태 유지, 이력은 해소 상태로 기록", async () => {
     const { db, t } = makeDb({ role: "staff" });

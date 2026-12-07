@@ -24,6 +24,7 @@ import { krw, formatKst } from "@/lib/format";
 import { feeBreakdown, type CategoryFeeMap } from "@/lib/member-categories";
 import { FeeBreakdown } from "@/components/fee-breakdown";
 import { BasicInfoEditButton } from "@/components/pre-registration-basic-info-dialog";
+import { HandoverNotePanel, useHandoverNotes } from "@/components/handover-note-panel";
 import { useAuthRole } from "@/lib/use-auth-role";
 import { getSessionPassword, setSessionPassword } from "@/lib/session-password";
 import { verifyPassword } from "@/lib/auth-config";
@@ -266,6 +267,7 @@ function PreRegAdminContent({ password, onAuthLost }: { password: string; onAuth
 
 
 
+  const handover = useHandoverNotes(data?.seasonId ?? undefined);
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
     let out = rows.filter(
@@ -413,7 +415,7 @@ function PreRegAdminContent({ password, onAuthLost }: { password: string; onAuth
                   className="border-t cursor-pointer hover:bg-muted/40"
                   onClick={() => setOpenId(r.id)}
                 >
-                  <td className="px-3 py-2 font-medium whitespace-nowrap">{r.church_name}</td>
+                  <td className="px-3 py-2 font-medium whitespace-nowrap">{r.church_name}{handover.map.get(r.id)?.memo && <span className="ml-1 rounded bg-amber-100 px-1 text-[10px] font-normal text-amber-800" title="메모 있음">메모</span>}</td>
                   <td className="px-3 py-2 whitespace-nowrap">{r.denomination ?? "-"}</td>
                   <td className="px-3 py-2 whitespace-nowrap">{r.manager_name}</td>
                   <td className="px-3 py-2 whitespace-nowrap">{r.manager_phone}</td>
@@ -467,6 +469,7 @@ function PreRegAdminContent({ password, onAuthLost }: { password: string; onAuth
 
       <DetailDialog
         password={password}
+        seasonId={data?.seasonId ?? undefined}
         reg={selected}
         preRegFee={data?.preRegFee ?? 0}
         categoryFees={data?.categoryFees ?? {}}
@@ -516,7 +519,9 @@ function DetailDialog({
   deleting,
   showFailure,
   onFailureToggle,
+  seasonId,
 }: {
+  seasonId?: string;
   password: string;
   reg: AdminPreRegistration | null;
   preRegFee: number;
@@ -682,6 +687,7 @@ function DetailDialog({
               <div>수정: {formatKst(reg.updated_at)}</div>
             </div>
             <div><BasicInfoEditButton password={password} reg={reg} disabled={confirming || sending} /></div>
+            <HandoverNotePanel seasonId={seasonId} regs={[{ id: reg.id, managerName: reg.manager_name }]} />
 
             <Card className="p-3 text-sm">
               <div className="font-medium mb-1">회비 내역</div>

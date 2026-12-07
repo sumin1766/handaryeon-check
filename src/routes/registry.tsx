@@ -22,6 +22,7 @@ import { notifyDataChanged, useRealtimeInvalidate } from "@/lib/use-realtime";
 import { useAuthRole } from "@/lib/use-auth-role";
 import { useChurchManagers, type ChurchManagerInfo } from "@/lib/use-church-managers";
 import { ChurchManagersCell } from "@/components/church-managers-cell";
+import { HandoverNotePanel } from "@/components/handover-note-panel";
 import { num, formatKst } from "@/lib/format";
 import { Plus, Trash2, Pencil, X, Save, Search, Merge, RefreshCw } from "lucide-react";
 import { Link } from "@tanstack/react-router";
@@ -735,6 +736,9 @@ function ChurchDialog({
             );
           })}
         </div>
+
+        <HandoverNotePanel seasonId={church.season_id} showCurrent
+          regs={(managerInfo?.managers ?? []).map((m) => ({ id: m.preRegistrationId, managerName: m.name }))} />
 
         <DialogFooter className="gap-2 mt-3">
           {canEdit && (

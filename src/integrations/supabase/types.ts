@@ -775,6 +775,31 @@ export type Database = {
           },
         ]
       }
+      pre_registration_handover_notes: {
+        Row: {
+          memo: string | null
+          original_manager_name: string | null
+          original_manager_phone: string | null
+          pre_registration_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          memo?: string | null
+          original_manager_name?: string | null
+          original_manager_phone?: string | null
+          pre_registration_id: string
+          updated_at?: string
+        }
+        Update: {
+          memo?: string | null
+          original_manager_name?: string | null
+          original_manager_phone?: string | null
+          pre_registration_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       pre_registration_members: {
         Row: {
           category: string
