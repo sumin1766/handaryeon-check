@@ -41,7 +41,22 @@ export type OrderView = ImwebOrder & {
   match_status: "linked" | "missing" | "review";
   candidates: OrderRegistration[];
   notice: RosterAttempt | null;
+  send_phone_set?: boolean;
+  send_override?: { phone: string; name: string | null };
 };
+export type SendContact = { order_no: string; phone: string; manager_name: string | null };
+export const validSendPhone = (value: string) => /^010[0-9]{8}$/.test(value.replace(/[^0-9]/g, ""));
+// Send-only contacts replace the phone/name used for roster sending; table, matching and exports keep Imweb values.
+export function applySendContacts(rows: OrderView[], contacts: SendContact[]): OrderView[] {
+  const map = new Map(contacts.map((c) => [c.order_no, c]));
+  return rows.map((o) => {
+    const c = map.get(o.order_no);
+    if (!c || !validSendPhone(c.phone)) return o;
+    const name = c.manager_name?.trim() || null;
+    return { ...o, manager_phone: c.phone, manager_name: name ?? o.manager_name,
+      send_override: { phone: c.phone, name } };
+  });
+}
 export const digitsOnly = (s: string) => s.replace(/[^0-9]/g, "");
 const compactName = (s: string) => s.replace(/\s/g, "");
 
@@ -366,14 +381,15 @@ export function sortOrderExportRows(rows: OrderView[], group: OrderGroupFilter |
   if (group === "cancelled" || group === "unpaid") return [...rows];
   return [...rows].sort((a,b) => a.order_time.localeCompare(b.order_time) || a.order_no.localeCompare(b.order_no));
 }
-export type RosterPreviewRow = { order_no: string; church_name: string; manager_name: string; phone: string };
+export type RosterPreviewRow = { order_no: string; church_name: string; manager_name: string; phone: string;
+  override?: { phone: string; name: string | null } };
 export type RosterExcludedRow = RosterPreviewRow & {
   reason: "cancelled" | "linked" | "invalid" | "sent" | "duplicate" | "review" | "missing";
   sent_at: string | null; merged_church: string | null;
 };
 export function rosterPreviewLists(rows: OrderView[], valid: {phone: string; orders: OrderView[]}[], includeSent: boolean,
   sentTimes: Record<string,string>, orderNos?: string[]) {
-  const safe = (o: OrderView): RosterPreviewRow => ({order_no:o.order_no,church_name:o.church_name,manager_name:displayManagerName(o.manager_name),phone:maskedOrderPhone(o.manager_phone)});
+  const safe = (o: OrderView): RosterPreviewRow => ({order_no:o.order_no,church_name:o.church_name,manager_name:displayManagerName(o.manager_name),phone:maskedOrderPhone(o.manager_phone),...(o.send_override?{override:o.send_override}:{})});
   const recipients = valid.flatMap((g) => g.orders[0] ? [safe(g.orders[0])] : []);
   const excludedRows: RosterExcludedRow[] = [];
   const selected = orderNos ? new Set(orderNos) : null;

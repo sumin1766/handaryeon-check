@@ -15,6 +15,8 @@ import {
   paymentSummary,
   autoPaidCandidates,
   rosterTargets,
+  applySendContacts,
+  validSendPhone,
   filterOrderRows,
   filterExcelOrderRows,
   unpaidOrderSyncStatus,
@@ -375,5 +377,20 @@ describe("내보내기 과거 등록순", () => {
   it("취소·미납 필터는 기존 순서 유지", () => {
     for (const group of ["cancelled","unpaid"] as const)
       assert.deepEqual(sortOrderExportRows(rows,group).map((o)=>o.order_no),["3","2","1"]);
+  });
+});
+describe("send-only contacts", () => {
+  it("lets a saved send phone move an invalid order into roster targets with its name", () => {
+    const bad = { ...order, order_no: "9", manager_phone: "123", manager_name: "1234", match_status: "missing" as const, registration_id: null };
+    assert.equal(rosterTargets([bad], false).invalid.length, 1);
+    const [row] = applySendContacts([bad], [{ order_no: "9", phone: "01012345678", manager_name: "김담당" }]);
+    const t = rosterTargets([row!], false);
+    assert.equal(t.valid[0]?.phone, "01012345678");
+    assert.equal(rosterManagerName(t.valid[0]!.orders[0]!.manager_name), "김담당");
+  });
+  it("accepts only 010 11-digit send phones", () => {
+    assert.equal(validSendPhone("010-1234-5678"), true);
+    assert.equal(validSendPhone("011-1234-5678"), false);
+    assert.equal(validSendPhone("0101234567"), false);
   });
 });

@@ -9,7 +9,8 @@ import { Search, RefreshCw, Link2, Send, Download, Copy } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { previewRosterNotices, sendImwebRosterNotices } from "@/lib/imweb-orders.functions";
+import { previewRosterNotices, sendImwebRosterNotices, saveImwebSendContacts } from "@/lib/imweb-orders.functions";
+import { validSendPhone } from "@/lib/imweb-orders";
 import { getSessionPassword } from "@/lib/session-password";
 import { formatKst, krw } from "@/lib/format";
 import {
@@ -63,6 +64,27 @@ export type OrdersViewProps = {
   onPreview: (includeSent: boolean) => Promise<Preview>;
   onSend: (includeSent: boolean, version: string) => Promise<void>;
 };
+const hyphenPhone = (v: string) => {
+  const d = v.replace(/[^0-9]/g, "").slice(0, 11);
+  return d.length > 7 ? `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}` : d.length > 3 ? `${d.slice(0, 3)}-${d.slice(3)}` : d;
+};
+type ContactEdit = { phone: string; name: string };
+function ContactInputs(props: { value: ContactEdit; onChange: (v: ContactEdit) => void }) {
+  const bad = !!props.value.phone && !validSendPhone(props.value.phone);
+  return (
+    <div className="mt-1 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
+      <div className="min-w-0">
+        <input aria-label="발송용 연락처" inputMode="numeric" placeholder="010-0000-0000"
+          className="h-8 w-full rounded-md border px-2 text-sm" value={props.value.phone}
+          onChange={(e) => props.onChange({ ...props.value, phone: hyphenPhone(e.target.value) })} />
+        {bad && <p className="mt-1 text-xs text-destructive">010으로 시작하는 11자리 번호만 입력할 수 있습니다</p>}
+      </div>
+      <input aria-label="발송용 담당자 이름" placeholder="담당자 이름(선택)" maxLength={40}
+        className="h-8 w-full min-w-0 rounded-md border px-2 text-sm" value={props.value.name}
+        onChange={(e) => props.onChange({ ...props.value, name: e.target.value })} />
+    </div>
+  );
+}
 const shortTime = (v: string | null) => (v ? formatKst(v).slice(5, 16) : "-");
 export function ImwebOrdersView(props: OrdersViewProps) {
   const [q, setQ] = useState(""),
@@ -88,7 +110,10 @@ export function ImwebOrdersView(props: OrdersViewProps) {
     [selectedId, setSelectedId] = useState(""),
     [preview, setPreview] = useState<Preview | null>(null),
     [pending, setPending] = useState(false),
-    [localError, setLocalError] = useState<string | null>(null);
+    [localError, setLocalError] = useState<string | null>(null),
+    [edits, setEdits] = useState<Record<string, ContactEdit>>({}),
+    [savedEdits, setSavedEdits] = useState<Record<string, ContactEdit>>({});
+  const saveContacts = useServerFn(saveImwebSendContacts);
   const active = props.rows.filter((o) => o.status !== "CANCEL"),
     cancelled = props.rows.length - active.length,
     missingCount = active.filter(isMissingRoster).length;
@@ -234,6 +259,23 @@ export function ImwebOrdersView(props: OrdersViewProps) {
     await navigator.clipboard.writeText(text);
     toast.success(unpaid ? "텍스트를 복사했습니다." : "CSV를 복사했습니다.");
   };
+  const showPreview = (result: Preview) => {
+    const init: Record<string, ContactEdit> = {};
+    for (const o of [...result.recipients, ...result.excludedRows])
+      if (o.override) init[o.order_no] = { phone: hyphenPhone(o.override.phone), name: o.override.name ?? "" };
+    setEdits(init);
+    setSavedEdits(init);
+    setPreview(result);
+  };
+  const editOf = (id: string) => edits[id] ?? { phone: "", name: "" };
+  const setEdit = (id: string, v: ContactEdit) => setEdits((e) => ({ ...e, [id]: v }));
+  const promoted = preview?.excludedRows.filter((o) => o.reason === "invalid" && validSendPhone(editOf(o.order_no).phone)) ?? [];
+  const demoted = new Set(preview?.recipients.filter((o) => o.override && !validSendPhone(editOf(o.order_no).phone)).map((o) => o.order_no) ?? []);
+  const displayCount = (preview?.count ?? 0) + promoted.length - demoted.size;
+  const dirtyContacts = Object.entries(edits)
+    .filter(([id, v]) => v.phone !== (savedEdits[id]?.phone ?? "") || v.name !== (savedEdits[id]?.name ?? ""))
+    .filter(([id, v]) => !v.phone || validSendPhone(v.phone) || !!savedEdits[id])
+    .map(([order_no, v]) => ({ order_no, phone: validSendPhone(v.phone) ? v.phone.replace(/[^0-9]/g, "") : "", manager_name: v.name.trim() }));
   const previewMerged = preview?.excludedRows.filter((o) => o.reason === "duplicate").length ?? 0;
   const previewResend = preview?.resendCount ?? 0;
   const openPreview = async (ids: string[] | null) => {
@@ -244,7 +286,7 @@ export function ImwebOrdersView(props: OrdersViewProps) {
       : await props.onPreview(includeSent);
     setPreviewSelection(ids);
     setPreviewIncludeSent(includeSent);
-    setPreview(result);
+    showPreview(result);
   };
   const run = async (fn: () => Promise<void>) => {
     setPending(true);
@@ -537,6 +579,9 @@ export function ImwebOrdersView(props: OrdersViewProps) {
                     {!/^010[0-9]{8}$/.test(o.manager_phone) && (
                       <div className="text-xs text-destructive">번호 오류</div>
                     )}
+                    {o.send_phone_set && (
+                      <div className="text-xs text-primary">발송 번호 지정됨</div>
+                    )}
                   </td>
                   <td className="whitespace-nowrap px-3 py-3">{o.quantity}명</td>
                   <td className="whitespace-nowrap px-3 py-3">{krw(o.total_price)}</td>
@@ -710,24 +755,50 @@ export function ImwebOrdersView(props: OrdersViewProps) {
             <DialogTitle>명단 제출 안내 발송 확인</DialogTitle>
           </DialogHeader>
           <p className="text-base font-semibold">
-            {preview?.count ?? 0}곳에 '명단 제출 안내' 알림톡을 보냅니다
+            {displayCount}곳에 '명단 제출 안내' 알림톡을 보냅니다
           </p>
           <div className="max-h-[45vh] space-y-4 overflow-y-auto">
             <section className="space-y-2">
-              <h3 className="text-sm font-semibold">보내는 곳 ({preview?.count ?? 0})</h3>
-              {preview?.recipients.map((o) => (
-                <p key={o.order_no} className="text-sm">{o.church_name} · {o.manager_name} · {o.phone}</p>
+              <h3 className="text-sm font-semibold">보내는 곳 ({displayCount})</h3>
+              {preview?.recipients.filter((o) => !demoted.has(o.order_no)).map((o) => (
+                <div key={o.order_no} className="text-sm">
+                  <p>{o.church_name} · {o.manager_name} · {o.phone}
+                    {o.override && <span className="ml-1 rounded bg-primary/10 px-1.5 text-xs text-primary">직접 입력한 번호</span>}</p>
+                  {o.override && <ContactInputs value={editOf(o.order_no)} onChange={(v) => setEdit(o.order_no, v)} />}
+                </div>
               ))}
+              {promoted.map((o) => {
+                const v = editOf(o.order_no), d = v.phone.replace(/[^0-9]/g, "");
+                return (
+                  <div key={o.order_no} className="text-sm">
+                    <p>{o.church_name} · {v.name.trim() || o.manager_name} · 010-****-{d.slice(-4)}
+                      <span className="ml-1 rounded bg-primary/10 px-1.5 text-xs text-primary">직접 입력한 번호</span></p>
+                    <ContactInputs value={v} onChange={(nv) => setEdit(o.order_no, nv)} />
+                  </div>
+                );
+              })}
             </section>
             {!!preview?.excludedRows.length && (
               <section className="space-y-2">
                 <h3 className="text-sm font-semibold">보내지 않는 곳 ({preview.excludedRows.length})</h3>
-                {preview.excludedRows.map((o) => (
-                  <p key={o.order_no} className={`text-sm ${({invalid:"text-destructive",cancelled:"text-chart-4",linked:"text-chart-2",duplicate:"text-chart-1",sent:"text-chart-3",review:"text-chart-5",missing:"text-muted-foreground"})[o.reason]}`}>
+                {preview.recipients.filter((o) => demoted.has(o.order_no)).map((o) => (
+                  <div key={o.order_no} className="text-sm text-destructive">
+                    <p>{o.church_name} · {o.manager_name} · 번호 오류</p>
+                    <ContactInputs value={editOf(o.order_no)} onChange={(v) => setEdit(o.order_no, v)} />
+                  </div>
+                ))}
+                {preview.excludedRows.filter((o) => !promoted.includes(o)).map((o) => (
+                  <div key={o.order_no}>
+                  <p className={`text-sm ${({invalid:"text-destructive",cancelled:"text-chart-4",linked:"text-chart-2",duplicate:"text-chart-1",sent:"text-chart-3",review:"text-chart-5",missing:"text-muted-foreground"})[o.reason]}`}>
                     {o.church_name} · {o.manager_name} · {({cancelled:"취소",linked:"명단 제출됨",invalid:"번호 오류",sent:"이미 보냄",duplicate:"같은 연락처 중복",review:"연결 확인 필요",missing:"조회 불가"})[o.reason]}
                     {o.reason === "sent" && o.sent_at ? ` (${shortTime(o.sent_at)})` : ""}
                     {o.reason === "duplicate" ? ` (${o.merged_church}와 합침)` : ""}
+                    {o.override && <span className="ml-1 rounded bg-primary/10 px-1.5 text-xs text-primary">직접 입력한 번호</span>}
                   </p>
+                  {(o.reason === "invalid" || o.override) && (
+                    <ContactInputs value={editOf(o.order_no)} onChange={(v) => setEdit(o.order_no, v)} />
+                  )}
+                  </div>
                 ))}
               </section>
             )}
@@ -751,7 +822,7 @@ export function ImwebOrdersView(props: OrdersViewProps) {
             </p>
           )}
           <p className="text-xs text-muted-foreground">
-            예상 비용 약 {((preview?.count ?? 0) * 13).toLocaleString("ko-KR")}원(건당 13원) ·
+            예상 비용 약 {(displayCount * 13).toLocaleString("ko-KR")}원(건당 13원) ·
             알림톡 실패 시 문자로 대체되지 않습니다
           </p>
           {localError && <p className="text-sm text-destructive">{localError}</p>}
@@ -760,30 +831,44 @@ export function ImwebOrdersView(props: OrdersViewProps) {
               취소
             </Button>
             <Button
-              disabled={pending || !preview?.count || !preview.templateReady}
+              disabled={pending || displayCount <= 0 || !preview?.templateReady}
               onClick={() =>
                 void run(async () => {
                   if (!preview) return;
+                  let current = preview;
+                  if (dirtyContacts.length) {
+                    // Save first; the server re-reads saved contacts and re-judges targets.
+                    await saveContacts({ data: { password: getSessionPassword() ?? "", contacts: dirtyContacts } });
+                    await qc.invalidateQueries({ queryKey: ["imweb-orders"] });
+                    current = previewSelection
+                      ? await selectedPreview({ data: { password: getSessionPassword() ?? "", includeSent: previewIncludeSent, orderNos: previewSelection } })
+                      : await props.onPreview(previewIncludeSent);
+                    if (current.count !== displayCount) {
+                      showPreview(current);
+                      toast.info("저장한 번호로 대상이 다시 판정되었습니다. 확인 후 다시 눌러 주세요.");
+                      return;
+                    }
+                  }
                   if (previewSelection) {
                     const result = await selectedSend({
                       data: {
                         password: getSessionPassword() ?? "",
                         includeSent: previewIncludeSent,
-                        version: preview.version,
+                        version: current.version,
                         orderNos: previewSelection,
                       },
                     });
                     await qc.invalidateQueries({ queryKey: ["imweb-orders"] });
                     toast.info(`성공 ${result.sent}건 · 실패 ${result.failed}건`);
-                  } else await props.onSend(previewIncludeSent, preview.version);
+                  } else await props.onSend(previewIncludeSent, current.version);
                   setPreview(null);
                 })
               }
             >
               {pending
                 ? "발송 중…"
-                : (preview?.count ?? 0) > 0
-                  ? `${preview?.count ?? 0}곳에 발송`
+                : displayCount > 0
+                  ? `${displayCount}곳에 발송`
                   : "보낼 곳이 없습니다"}
             </Button>
           </DialogFooter>

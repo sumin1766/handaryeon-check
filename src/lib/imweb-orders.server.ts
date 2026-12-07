@@ -9,6 +9,8 @@ import {
   rosterPreviewLists,
   type MatchingMember,
   rosterTargets,
+  applySendContacts,
+  validSendPhone,
   selectedRosterTargets,
   autoPaidCandidates,
   paymentSummary,
@@ -198,6 +200,34 @@ async function readLinks(db: DB, orderNos: string[]): Promise<OrderLink[]> {
     );
   return links;
 }
+async function readSendContacts(db: DB, seasonId: string) {
+  return checked(
+    await db.from("imweb_send_contacts").select("order_no, phone, manager_name").eq("season_id", seasonId),
+    "발송용 연락처 조회 실패",
+  ) ?? [];
+}
+export async function saveSendContacts(
+  db: DB,
+  seasonId: string,
+  contacts: { order_no: string; phone: string; manager_name: string }[],
+) {
+  for (const c of contacts) {
+    const phone = c.phone.replace(/[^0-9]/g, "");
+    if (!phone) {
+      checked(await db.from("imweb_send_contacts").delete().eq("order_no", c.order_no).eq("season_id", seasonId),
+        "발송용 연락처 삭제 실패");
+      continue;
+    }
+    if (!validSendPhone(phone)) throw new Error("발송용 연락처는 010으로 시작하는 11자리만 입력할 수 있습니다.");
+    const order = checked(await db.from("imweb_orders").select("order_no").eq("order_no", c.order_no)
+      .eq("season_id", seasonId).maybeSingle(), "주문 확인 실패");
+    if (!order) throw new Error("현재 시즌 주문이 아닙니다.");
+    checked(await db.from("imweb_send_contacts").upsert({ order_no: c.order_no, season_id: seasonId, phone,
+      manager_name: c.manager_name.trim() || null, updated_at: new Date().toISOString() }, { onConflict: "order_no" }),
+      "발송용 연락처 저장 실패");
+  }
+  return { saved: contacts.length };
+}
 async function readAttempts(db: DB, seasonId: string) {
   const rows: (RosterAttempt & { recipient_hash: string })[] = [];
   for (let offset = 0; ; offset += 1000) {
@@ -227,12 +257,13 @@ async function readMatchingMembers(db: DB, registrationIds: string[]): Promise<M
   return members;
 }
 export async function imwebDashboard(db: DB, seasonId: string, displayCandidates = true) {
-  const [orders, registrations, attempts, state, autoIds] = await Promise.all([
+  const [orders, registrations, attempts, state, autoIds, sendContacts] = await Promise.all([
     readOrders(db, seasonId),
     readRegistrations(db, seasonId),
     readAttempts(db, seasonId),
     db.from("imweb_sync_state").select("synced_at").eq("season_id", seasonId).maybeSingle(),
     readAutoPaymentIds(db, seasonId),
+    readSendContacts(db, seasonId),
   ]);
   const links = await readLinks(
     db,
@@ -256,6 +287,7 @@ export async function imwebDashboard(db: DB, seasonId: string, displayCandidates
       registration_id: registrationId,
       match_status: registrationId ? "linked" : attendeeMatch ? "review" : match.match_status,
       candidates,
+      send_phone_set: sendContacts.some((c) => c.order_no === o.order_no),
       notice: attempt
         ? {
             order_no: attempt.order_no,
@@ -583,9 +615,11 @@ export async function rosterPreview(
 ) {
   const dashboard = await imwebDashboard(db, seasonId),
     attempts = await readAttempts(db, seasonId);
+  // Preview and send share these rows, so saved send-only contacts are judged identically.
+  const rows = applySendContacts(dashboard.rows, await readSendContacts(db, seasonId));
   const groups = orderNos
-      ? selectedRosterTargets(dashboard.rows, orderNos, true)
-      : rosterTargets(dashboard.rows, true),
+      ? selectedRosterTargets(rows, orderNos, true)
+      : rosterTargets(rows, true),
     sentPhones: string[] = [],
     sentTimes: Record<string,string> = {};
   for (const g of groups.valid)
@@ -595,19 +629,19 @@ export async function rosterPreview(
       if (sentAttempt) { sentPhones.push(g.phone); sentTimes[g.phone] = sentAttempt.attempted_at; }
     }
   const targets = orderNos
-    ? selectedRosterTargets(dashboard.rows, orderNos, includeSent, sentPhones)
-    : rosterTargets(dashboard.rows, includeSent, sentPhones);
+    ? selectedRosterTargets(rows, orderNos, includeSent, sentPhones)
+    : rosterTargets(rows, includeSent, sentPhones);
   const exclusions = orderNos
-    ? selectedRosterTargets(dashboard.rows, orderNos, includeSent, sentPhones)
+    ? selectedRosterTargets(rows, orderNos, includeSent, sentPhones)
     : selectedRosterTargets(
-        dashboard.rows.filter((o) => o.match_status === "missing"),
-        dashboard.rows
+        rows.filter((o) => o.match_status === "missing"),
+        rows
           .filter((o) => o.match_status === "missing" && o.status !== "CANCEL")
           .map((o) => o.order_no),
         includeSent,
         sentPhones,
       );
-  const lists = rosterPreviewLists(dashboard.rows, targets.valid, includeSent, sentTimes, orderNos);
+  const lists = rosterPreviewLists(rows, targets.valid, includeSent, sentTimes, orderNos);
   const version = await hash(
     JSON.stringify([
       orderNos ? [...new Set(orderNos)].sort() : null,

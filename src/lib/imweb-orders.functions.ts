@@ -7,6 +7,7 @@ import {
   linkImwebOrder,
   rosterPreview,
   sendRosterNotices,
+  saveSendContacts,
 } from "./imweb-orders.server";
 const auth = z.object({ password: z.string().default("") });
 const rosterInput = auth.extend({
@@ -64,4 +65,19 @@ export const sendImwebRosterNotices = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { db, seasonId } = await authorizeImweb(data.password, true);
     return sendRosterNotices(db, seasonId, data.includeSent, data.version, data.orderNos);
+  });
+export const saveImwebSendContacts = createServerFn({ method: "POST" })
+  .inputValidator((v: unknown) =>
+    auth
+      .extend({
+        contacts: z
+          .array(z.object({ order_no: z.string().min(1).max(80), phone: z.string().max(20), manager_name: z.string().max(40) }).strict())
+          .max(500),
+      })
+      .strict()
+      .parse(v),
+  )
+  .handler(async ({ data }) => {
+    const { db, seasonId } = await authorizeImweb(data.password, true);
+    return saveSendContacts(db, seasonId, data.contacts);
   });

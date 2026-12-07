@@ -494,6 +494,46 @@ export type Database = {
         }
         Relationships: []
       }
+      imweb_send_contacts: {
+        Row: {
+          manager_name: string | null
+          order_no: string
+          phone: string
+          season_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          manager_name?: string | null
+          order_no: string
+          phone: string
+          season_id: string
+          updated_at?: string
+        }
+        Update: {
+          manager_name?: string | null
+          order_no?: string
+          phone?: string
+          season_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "imweb_send_contacts_order_no_fkey"
+            columns: ["order_no"]
+            isOneToOne: true
+            referencedRelation: "imweb_orders"
+            referencedColumns: ["order_no"]
+          },
+          {
+            foreignKeyName: "imweb_send_contacts_season_id_fkey"
+            columns: ["season_id"]
+            isOneToOne: false
+            referencedRelation: "seasons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       imweb_sync_state: {
         Row: {
           season_id: string
