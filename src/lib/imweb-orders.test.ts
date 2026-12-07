@@ -12,6 +12,8 @@ import {
   autoPaidCandidates,
   rosterTargets,
   filterOrderRows,
+  filterExcelOrderRows,
+  unpaidOrderSyncStatus,
   inOrderGroup,
   selectedRosterTargets,
   orderExportRow,
@@ -193,6 +195,42 @@ describe("안내 대상 선정", () => {
   });
 });
 describe("큰 필터와 선택 내보내기", () => {
+  it("숙박·비숙박 엑셀은 양쪽 주문에 검색·미제출·카드 조건을 적용하고 취소 제외", () => {
+    const rows: OrderView[] = [
+      order,
+      { ...order, order_no: "2", prod_no: [16], pay_type: "samsungpay" },
+      { ...order, order_no: "3", status: "CANCEL" },
+      { ...order, order_no: "4", pay_type: "cash" },
+      { ...order, order_no: "5", registration_id: "a", match_status: "linked" },
+      { ...order, order_no: "6", church_name: "다른 교회" },
+    ];
+    for (const group of ["lodging", "nonlodging"] as const)
+      assert.deepEqual(filterExcelOrderRows(rows, {
+        query: "가교회", missingOnly: true, payment: "card", hideCancelled: false, group,
+      }).map((o) => o.order_no), ["1", "2"]);
+    assert.deepEqual(filterExcelOrderRows(rows, {
+      query: "", missingOnly: false, payment: "cash", hideCancelled: false, group: "lodging",
+    }).map((o) => o.order_no), ["4"]);
+  });
+  it("전체·취소·미납 엑셀은 기존 목록 필터와 동일", () => {
+    const rows = [order, { ...order, order_no: "2", status: "CANCEL" },
+      { ...order, order_no: "3", pay_type: "cash", status: "PAY_WAIT" }];
+    for (const group of [null, "cancelled", "unpaid"] as const) {
+      const filters = { query: "", missingOnly: false, payment: "all" as const,
+        hideCancelled: false, group };
+      assert.deepEqual(filterExcelOrderRows(rows, filters), filterOrderRows(rows, filters));
+    }
+  });
+  it("미납 필터는 정확히 5분까지 재사용하고 초과·미기록·잘못된 시각이면 동기화", () => {
+    const now = Date.parse("2026-12-07T15:00:00Z");
+    assert.deepEqual(unpaidOrderSyncStatus("2026-12-07T14:55:00Z", now), {
+      needsSync: false, minutesAgo: 5,
+    });
+    assert.equal(unpaidOrderSyncStatus("2026-12-07T14:54:59Z", now).needsSync, true);
+    assert.equal(unpaidOrderSyncStatus("2026-12-07T14:59:00Z", now).needsSync, false);
+    for (const value of [null, "invalid", "2026-12-07T15:01:00Z"])
+      assert.equal(unpaidOrderSyncStatus(value, now).needsSync, true);
+  });
   it("숙박15·비숙박16·취소·cash PAY_WAIT를 구분하고 취소 선택은 숨김만 무시", () => {
     const rows = [
       order,

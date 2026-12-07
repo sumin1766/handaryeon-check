@@ -154,6 +154,24 @@ export function filterOrderRows(
       ),
   );
 }
+export function filterExcelOrderRows(
+  rows: OrderView[],
+  filters: Parameters<typeof filterOrderRows>[1],
+) {
+  if (filters.group === "lodging" || filters.group === "nonlodging")
+    return filterOrderRows(rows, { ...filters, group: null, hideCancelled: true });
+  return filterOrderRows(rows, filters);
+}
+
+export const UNPAID_ORDER_SYNC_MAX_AGE_MS = 5 * 60 * 1000;
+export function unpaidOrderSyncStatus(syncedAt: string | null, now: number) {
+  const age = syncedAt ? now - Date.parse(syncedAt) : NaN;
+  const valid = Number.isFinite(age) && age >= 0;
+  return {
+    needsSync: !valid || age > UNPAID_ORDER_SYNC_MAX_AGE_MS,
+    minutesAgo: valid ? Math.floor(age / 60000) : null,
+  };
+}
 export function rosterTargets(
   orders: OrderView[],
   includeSent: boolean,

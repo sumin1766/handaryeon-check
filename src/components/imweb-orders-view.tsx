@@ -24,6 +24,8 @@ import {
   isMissingRoster,
   paymentLabel,
   filterOrderRows,
+  filterExcelOrderRows,
+  unpaidOrderSyncStatus,
   type OrderPaymentFilter,
   type OrderView,
   type OrderRegistration,
@@ -65,6 +67,12 @@ export function ImwebOrdersView(props: OrdersViewProps) {
     [selected, setSelected] = useState<string[]>([]),
     [previewSelection, setPreviewSelection] = useState<string[] | null>(null),
     [previewIncludeSent, setPreviewIncludeSent] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+  const unpaidSyncStatus = unpaidOrderSyncStatus(props.syncedAt, now);
   const selectedPreview = useServerFn(previewRosterNotices),
     selectedSend = useServerFn(sendImwebRosterNotices),
     qc = useQueryClient();
@@ -113,6 +121,19 @@ export function ImwebOrdersView(props: OrdersViewProps) {
     setSelected((ids) => ids.filter((id) => visibleIds.has(id)));
   }, [visibleIds]);
   const downloadExcel = async () => {
+    const excelRows = filterExcelOrderRows(props.rows, {
+      query: q,
+      missingOnly: missing,
+      payment,
+      hideCancelled,
+      group,
+    }).sort((a, b) =>
+      sort === "name"
+        ? a.church_name.localeCompare(b.church_name, "ko")
+        : sort === "status"
+          ? a.match_status.localeCompare(b.match_status)
+          : b.order_time.localeCompare(a.order_time),
+    );
     const ExcelJS = await import("exceljs");
     const workbook = new ExcelJS.Workbook();
     const write = (
@@ -142,14 +163,14 @@ export function ImwebOrdersView(props: OrdersViewProps) {
     if (group === "cancelled" || group === "unpaid") {
       write(
         workbook.addWorksheet(orderGroupLabels[group]),
-        filtered,
+        excelRows,
         1,
         orderGroupLabels[group],
         true,
       );
     } else {
       const sheet = workbook.addWorksheet("신청자");
-      const activeRows = filtered.filter((o) => o.status !== "CANCEL");
+      const activeRows = excelRows.filter((o) => o.status !== "CANCEL");
       write(
         sheet,
         activeRows.filter((o) => o.prod_no.includes(15)),
@@ -164,7 +185,7 @@ export function ImwebOrdersView(props: OrdersViewProps) {
         "비숙박 신청자",
         false,
       );
-      const cancelledRows = filtered.filter((o) => o.status === "CANCEL");
+      const cancelledRows = excelRows.filter((o) => o.status === "CANCEL");
       if (cancelledRows.length)
         write(workbook.addWorksheet("취소"), cancelledRows, 1, "취소", true);
     }
@@ -378,7 +399,11 @@ export function ImwebOrdersView(props: OrdersViewProps) {
             onClick={() => {
               const next = group === key ? null : key;
               setGroup(next);
-              if (next === "unpaid") props.onSync();
+              if (next === "unpaid") {
+                const currentTime = Date.now();
+                setNow(currentTime);
+                if (unpaidOrderSyncStatus(props.syncedAt, currentTime).needsSync) props.onSync();
+              }
             }}
           >
             {key === "unpaid" && props.syncing && <RefreshCw className="h-4 w-4 animate-spin" />}
@@ -386,6 +411,11 @@ export function ImwebOrdersView(props: OrdersViewProps) {
             {key === "unpaid" && props.syncing ? " · 동기화 중…" : ""}
           </Button>
         ))}
+        <span className="text-xs text-muted-foreground">
+          {unpaidSyncStatus.minutesAgo === null
+            ? "동기화 기록 없음"
+            : `${unpaidSyncStatus.minutesAgo}분 전 동기화 기준`}
+        </span>
         <div className="ml-auto flex flex-wrap gap-2">
           <Button
             variant="outline"
