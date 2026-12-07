@@ -31,6 +31,7 @@ import { verifyPassword } from "@/lib/auth-config";
 import {
   listPreRegistrations,
   getPreRegistrationChanges,
+  restoreHomepageCancelledRegistration,
   type AdminPreRegistration,
 } from "@/lib/pre-registration-admin.functions";
 import {
@@ -80,6 +81,7 @@ const STATUS_META: Record<string, { label: string; className: string }> = {
   submitted: { label: "검토대기", className: "bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-200" },
   applied: { label: "확정완료", className: "bg-emerald-100 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-200" },
   needs_review: { label: "수정됨·재검토필요", className: "bg-rose-100 text-rose-900 dark:bg-rose-500/20 dark:text-rose-200" },
+  homepage_cancelled: { label: "취소 보관", className: "bg-muted text-muted-foreground" },
 };
 
 function StatusBadge({ status }: { status: string }) {
@@ -198,14 +200,19 @@ function ReAuth({ onDone }: { onDone: (pw: string) => void }) {
 }
 
 function PreRegAdminContent({ password, onAuthLost }: { password: string; onAuthLost: () => void }) {
+  const role = useAuthRole();
   const imweb = useImwebOrders(password);
   const regionStats = useRegionStats();
   const list = useServerFn(listPreRegistrations);
   const setPaid = useServerFn(setPreRegistrationPaid);
   const delReg = useServerFn(trashPreRegistration);
   const previewDel = useServerFn(previewPreRegistrationDelete);
+  const restoreCancellation = useServerFn(restoreHomepageCancelledRegistration);
   const [paying, setPaying] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  const [cancelOnly, setCancelOnly] = useState(false);
+  const [hideCancelled, setHideCancelled] = useState(false);
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<"recent" | "status" | "name">("recent");
   const [openId, setOpenId] = useState<string | null>(null);
@@ -269,16 +276,29 @@ function PreRegAdminContent({ password, onAuthLost }: { password: string; onAuth
     }
   };
 
-
+  const restoreReg = async (r: AdminPreRegistration) => {
+    if (!window.confirm(`'${r.church_name}' 취소 보관을 복원할까요?\n운영 명단·교회·납부 정보를 보관 시점 그대로 되돌리고 회비를 다시 합산합니다.\n알림톡은 다시 보내지 않습니다.`)) return;
+    setRestoring(true);
+    try {
+      const result = await restoreCancellation({ data: { password, id: r.id } });
+      await refetch();
+      notifyDataChanged();
+      toast.success(`취소 보관 복원 완료 · ${result.people}명`);
+    } catch (e: any) {
+      toast.error(e?.message ?? "취소 보관 복원 실패");
+    } finally {
+      setRestoring(false);
+    }
+  };
 
   const handover = useHandoverNotes(data?.seasonId ?? undefined);
+  const cancelledCount = rows.filter((r) => !!r.cancelled_at).length;
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
     let out = rows.filter(
       (r) =>
-        !needle ||
-        r.church_name.toLowerCase().includes(needle) ||
-        r.manager_name.toLowerCase().includes(needle),
+        (!needle || r.church_name.toLowerCase().includes(needle) || r.manager_name.toLowerCase().includes(needle)) &&
+        (cancelOnly ? !!r.cancelled_at : !hideCancelled || !r.cancelled_at),
     );
     out = [...out].sort((a, b) => {
       if (sort === "name") return a.church_name.localeCompare(b.church_name, "ko");
@@ -286,7 +306,7 @@ function PreRegAdminContent({ password, onAuthLost }: { password: string; onAuth
       return b.created_at.localeCompare(a.created_at);
     });
     return out;
-  }, [rows, q, sort]);
+  }, [rows, q, sort, cancelOnly, hideCancelled]);
 
   const summary = useMemo(() => {
     const cat: Record<string, number> = {};
@@ -297,6 +317,7 @@ function PreRegAdminContent({ password, onAuthLost }: { password: string; onAuth
       pending: { count: 0, people: 0, fee: 0 },
     };
     for (const r of rows) {
+      if (r.cancelled_at) continue;
       const people = r.members.length;
       const fee = r.expected_fee ?? 0;
       const bucket = r.status === "applied" ? group.confirmed : group.pending;
@@ -350,8 +371,9 @@ function PreRegAdminContent({ password, onAuthLost }: { password: string; onAuth
             />
           )}
         </div>
-        <div className="mt-3 text-xs text-muted-foreground">
-          숙박 유형(전체): 교회 {summary.lodging.church} · 외부 {summary.lodging.external} · 비숙박 {summary.lodging.none}
+        <div className="mt-3 flex flex-wrap gap-x-4 text-xs text-muted-foreground">
+          <span>숙박 유형(전체): 교회 {summary.lodging.church} · 외부 {summary.lodging.external} · 비숙박 {summary.lodging.none}</span>
+          <span className="font-medium text-destructive">취소 {cancelledCount}건</span>
         </div>
         <div className="mt-2 flex flex-wrap gap-2 text-xs">
           {CATEGORY_ORDER.filter(
@@ -391,6 +413,14 @@ function PreRegAdminContent({ password, onAuthLost }: { password: string; onAuth
             ),
           )}
         </div>
+        <Button size="sm" variant={cancelOnly ? "default" : "outline"} onClick={() => setCancelOnly((value) => !value)}>
+          취소 {cancelledCount}
+        </Button>
+        <label className="flex items-center gap-1.5 whitespace-nowrap text-xs">
+          <input type="checkbox" checked={hideCancelled} disabled={cancelOnly}
+            onChange={(event) => setHideCancelled(event.target.checked)} />
+          취소 건 숨기기
+        </label>
       </Card>
 
       <Card className="overflow-x-auto">
@@ -416,7 +446,7 @@ function PreRegAdminContent({ password, onAuthLost }: { password: string; onAuth
               return (
                 <tr
                   key={r.id}
-                  className="border-t cursor-pointer hover:bg-muted/40"
+                  className={`border-t cursor-pointer ${r.cancelled_at ? "bg-destructive/5 text-muted-foreground hover:bg-destructive/10" : "hover:bg-muted/40"}`}
                   onClick={() => setOpenId(r.id)}
                 >
                   <td className="px-3 py-2 font-medium whitespace-nowrap">{r.church_name}{handover.map.get(r.id)?.memo && <span className="ml-1 rounded bg-amber-100 px-1 text-[10px] font-normal text-amber-800" title="메모 있음">메모</span>}</td>
@@ -429,6 +459,25 @@ function PreRegAdminContent({ password, onAuthLost }: { password: string; onAuth
                   <td className="min-w-40 px-3 py-2 whitespace-nowrap">
                     <div className="flex flex-col items-start gap-1">
                       <StatusBadge status={r.status} />
+                      {r.cancelled_at && (
+                        <div className="flex flex-col items-start gap-0.5 whitespace-nowrap">
+                          <Badge variant="secondary" className="bg-destructive/10 text-destructive">홈페이지 취소</Badge>
+                          <span className="text-xs text-muted-foreground">{formatKst(r.cancelled_at).slice(5, 16)}</span>
+                        </div>
+                      )}
+                      {r.homepage_cancellation === "partial" && (
+                        <Badge variant="secondary" className="whitespace-nowrap bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-200">일부 취소</Badge>
+                      )}
+                      {r.cancel_checked_in && (
+                        <Badge variant="secondary" className="whitespace-nowrap bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-200">취소됨 · 체크인됨 확인 필요</Badge>
+                      )}
+                      {r.cancel_restore_needed && (
+                        <Badge variant="secondary" className="whitespace-nowrap bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-200">복원 필요</Badge>
+                      )}
+                      {r.cancelled_at && role === "admin" && (
+                        <Button size="sm" variant="outline" className="h-7" disabled={restoring}
+                          onClick={(event) => { event.stopPropagation(); void restoreReg(r); }}>복원</Button>
+                      )}
                       <NotificationDisplay notification={r.notification} represented={r.notification_represented}
                         onFailure={() => { setOpenId(r.id); setFailureId(r.id); }} />
                       {r.needs_additional_payment && (
@@ -601,6 +650,10 @@ function DetailDialog({
 
   const runConfirm = async () => {
     if (!reg || confirmBusy.current || sendBusy.current) return;
+    if (reg.cancelled_at) {
+      toast.error("홈페이지에서 취소된 접수입니다. 복원 후 확정해 주세요.");
+      return;
+    }
     const suffix = reg.manager_phone.replace(/[^0-9]/g, "").slice(-4);
     const notice = reg.status !== "applied" && !reg.applied_at && !reg.church_id
       ? `확정하면 담당자(수신번호 뒤 4자리: ${suffix})에게 알림톡이 자동 발송됩니다.\n\n확정할까요?`
@@ -722,6 +775,9 @@ function DetailDialog({
               <div className="font-medium">
                 {reg.status === "applied" ? "확정 완료" : reg.status === "needs_review" ? "재확정" : "확정"}
               </div>
+              {reg.cancelled_at && (
+                <div className="text-destructive">홈페이지에서 취소된 접수입니다. 복원 후 확정해 주세요.</div>
+              )}
               {alreadyLinked ? (
                 <div className="text-muted-foreground">
                   이미 운영 명단에 연결된 건입니다. 재확정하면 이 건에서 등록된 인원만 최신 명단으로 갱신됩니다.
@@ -764,7 +820,7 @@ function DetailDialog({
               )}
               <Button
                 onClick={runConfirm}
-                disabled={confirming || sending || (!alreadyLinked && mode === "link" && !pickedChurch)}
+                disabled={confirming || sending || !!reg.cancelled_at || (!alreadyLinked && mode === "link" && !pickedChurch)}
               >
                 {confirming ? "처리 중…" : reg.status === "submitted" ? "확정" : "재확정"}
               </Button>

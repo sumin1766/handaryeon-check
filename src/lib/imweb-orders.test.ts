@@ -24,6 +24,8 @@ import {
   selectedRosterTargets,
   orderExportRow,
   orderClipboardRows,
+  homepageCancellation,
+  homepageCancellationOrderState,
   type OrderView,
   type OrderRegistration,
 } from "./imweb-orders";
@@ -379,6 +381,21 @@ describe("내보내기 과거 등록순", () => {
       assert.deepEqual(sortOrderExportRows(rows,group).map((o)=>o.order_no),["3","2","1"]);
   });
 });
+describe("홈페이지 취소 판정", () => {
+  it("연결 주문이 모두 취소일 때만 전체 취소이고 일부 취소와 부분취소는 구분", () => {
+    assert.equal(homepageCancellation(["CANCEL", "CANCEL"]), "all");
+    assert.equal(homepageCancellation(["STANDBY", "CANCEL"]), "partial");
+    assert.equal(homepageCancellation(["STANDBY", "PARTIAL_CANCEL"]), null);
+    assert.equal(homepageCancellation([]), null);
+  });
+  it("복원 후 주문 상태 비교는 주문번호 순서에 관계없이 동일", () => {
+    const a = [{ order_no: "2", status: "CANCEL" }, { order_no: "1", status: "STANDBY" }];
+    const b = [{ order_no: "1", status: "STANDBY" }, { order_no: "2", status: "CANCEL" }];
+    assert.equal(homepageCancellationOrderState(a), homepageCancellationOrderState(b));
+    assert.notEqual(homepageCancellationOrderState(a), homepageCancellationOrderState([{ order_no: "1", status: "CANCEL" }, a[1]!]));
+  });
+});
+
 describe("send-only contacts", () => {
   it("lets a saved send phone move an invalid order into roster targets with its name", () => {
     const bad = { ...order, order_no: "9", manager_phone: "123", manager_name: "1234", match_status: "missing" as const, registration_id: null };

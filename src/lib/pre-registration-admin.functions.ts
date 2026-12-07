@@ -7,6 +7,7 @@ import { z } from "zod";
 import { personToMember } from "./change-diff";
 import { parseCategoryFees, sumCategoryFees, type CategoryFeeMap } from "./member-categories";
 import { notificationGroup, type NotificationResult } from "./solapi-notification";
+import { homepageCancellation, type HomepageCancellation } from "./imweb-orders";
 
 export type PreRegStatus = "submitted" | "applied" | "needs_review";
 
@@ -43,6 +44,10 @@ export type AdminPreRegistration = {
   notification_represented: boolean;
   /** 확정 후 자가 수정으로 회비가 늘어 추가 납부가 필요한지 (표시 전용) */
   needs_additional_payment: boolean;
+  homepage_cancellation: HomepageCancellation;
+  cancelled_at: string | null;
+  cancel_restore_needed: boolean;
+  cancel_checked_in: boolean;
 };
 
 export type AdminChange = {
@@ -65,6 +70,14 @@ async function requireStaff(password: string) {
   const { data: role, error } = await supabaseAdmin.rpc("verify_password", { p: password });
   if (error) throw new Error("권한 확인에 실패했습니다.");
   if (role !== "admin" && role !== "staff") throw new Error("접근 권한이 없습니다.");
+  return supabaseAdmin;
+}
+
+async function requireAdmin(password: string) {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data: role, error } = await supabaseAdmin.rpc("verify_password", { p: password });
+  if (error) throw new Error("권한 확인에 실패했습니다.");
+  if (role !== "admin") throw new Error("전체관리자만 사용할 수 있습니다.");
   return supabaseAdmin;
 }
 
@@ -96,6 +109,24 @@ export const listPreRegistrations = createServerFn({ method: "POST" })
     if (regErr) throw new Error("사전접수 목록을 불러오지 못했습니다.");
 
     const ids = (regs ?? []).map((r) => r.id);
+    const [archiveResult, linkResult, orderResult, churchResult] = await Promise.all([
+      db.from("pre_registration_cancellations").select("pre_registration_id,excluded_at,restored_at").eq("season_id", season.id),
+      ids.length ? db.from("imweb_order_links").select("order_no,pre_registration_id").in("pre_registration_id", ids) : Promise.resolve({ data: [], error: null }),
+      db.from("imweb_orders").select("order_no,status").eq("season_id", season.id),
+      db.from("churches").select("id,is_checked_in").eq("season_id", season.id),
+    ]);
+    if (archiveResult.error || linkResult.error || orderResult.error || churchResult.error)
+      throw new Error("홈페이지 취소 상태를 불러오지 못했습니다.");
+    const archiveByReg = new Map((archiveResult.data ?? []).map((row) => [row.pre_registration_id, row]));
+    const orderByNo = new Map((orderResult.data ?? []).map((row) => [row.order_no, row.status]));
+    const statusesByReg = new Map<string, string[]>();
+    for (const link of linkResult.data ?? []) {
+      if (!link.pre_registration_id) continue;
+      const status = orderByNo.get(link.order_no);
+      if (!status) continue;
+      statusesByReg.set(link.pre_registration_id, [...(statusesByReg.get(link.pre_registration_id) ?? []), status]);
+    }
+    const checkedInChurches = new Set((churchResult.data ?? []).filter((church) => church.is_checked_in).map((church) => church.id));
     const reviewIds = (regs ?? []).filter((r) => r.status === "needs_review").map((r) => r.id);
     const feeDeltasByReg = new Map<string, number[]>();
     if (reviewIds.length) {
@@ -169,6 +200,9 @@ export const listPreRegistrations = createServerFn({ method: "POST" })
       categoryFees,
       rows: (regs ?? []).map((r: any) => {
         const op = fromOperating(r) ? opByReg.get(r.id) ?? [] : null;
+        const archive = archiveByReg.get(r.id);
+        const cancelledAt = archive && !archive.restored_at ? archive.excluded_at : null;
+        const homepageCancel = homepageCancellation(statusesByReg.get(r.id) ?? []);
         return {
         id: r.id,
         church_name: r.church_name,
@@ -197,6 +231,10 @@ export const listPreRegistrations = createServerFn({ method: "POST" })
           unresolvedFeeDeltas: feeDeltasByReg.get(r.id) ?? [],
           members: [],
         }),
+        homepage_cancellation: homepageCancel,
+        cancelled_at: cancelledAt,
+        cancel_restore_needed: !!cancelledAt && homepageCancel !== "all",
+        cancel_checked_in: homepageCancel === "all" && !cancelledAt && !!r.church_id && checkedInChurches.has(r.church_id),
       };
       }),
     };
@@ -216,4 +254,15 @@ export const getPreRegistrationChanges = createServerFn({ method: "POST" })
       actor: r.actor ?? null,
       details: Array.isArray(r.details) ? r.details.filter((x: unknown) => typeof x === "string") : [],
     })) as AdminChange[];
+  });
+
+export const restoreHomepageCancelledRegistration = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => authSchema.extend({ id: z.string().uuid() }).parse(d))
+  .handler(async ({ data }) => {
+    const db = await requireAdmin(data.password);
+    const { data: season, error } = await db.from("seasons").select("id").eq("is_active", true)
+      .order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (error || !season) throw new Error("활성 시즌을 확인하지 못했습니다.");
+    const { restoreHomepageCancellation } = await import("./pre-registration-cancellation.server");
+    return restoreHomepageCancellation(db, season.id, data.id);
   });

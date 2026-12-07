@@ -724,6 +724,40 @@ export type Database = {
         }
         Relationships: []
       }
+      pre_registration_cancellations: {
+        Row: {
+          excluded_at: string
+          original_church_id: string | null
+          original_status: string
+          pre_registration_id: string
+          restored_at: string | null
+          restored_order_state: string | null
+          season_id: string
+          snapshot: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          excluded_at?: string
+          original_church_id?: string | null
+          original_status: string
+          pre_registration_id: string
+          restored_at?: string | null
+          restored_order_state?: string | null
+          season_id: string
+          snapshot: NonNullable<Json>
+        }
+        Update: {
+          excluded_at?: string
+          original_church_id?: string | null
+          original_status?: string
+          pre_registration_id?: string
+          restored_at?: string | null
+          restored_order_state?: string | null
+          season_id?: string
+          snapshot?: NonNullable<Json>
+        }
+        Relationships: []
+      }
       pre_registration_changes: {
         Row: {
           actor: string | null
@@ -1165,6 +1199,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      archive_homepage_cancellation: {
+        Args: { p_id: string; p_season: string }
+        Returns: Json
+      }
       change_passwords: {
         Args: {
           current_admin: string
@@ -1248,6 +1286,10 @@ export type Database = {
       }
       reset_season_items: {
         Args: { p_items: string[]; p_season: string }
+        Returns: Json
+      }
+      restore_homepage_cancellation: {
+        Args: { p_id: string; p_season: string }
         Returns: Json
       }
       restore_single_registration: {

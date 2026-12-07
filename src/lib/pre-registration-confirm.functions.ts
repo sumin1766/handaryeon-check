@@ -89,6 +89,10 @@ export const confirmPreRegistration = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => confirmSchema.parse(d))
   .handler(async ({ data }): Promise<ConfirmResult> => {
     const db = await requireStaff(data.password);
+    const { data: cancellation, error: cancellationError } = await db.from("pre_registration_cancellations")
+      .select("pre_registration_id").eq("pre_registration_id", data.id).is("restored_at", null).maybeSingle();
+    if (cancellationError) throw new Error("취소 보관 상태를 확인하지 못했습니다.");
+    if (cancellation) throw new Error("홈페이지에서 취소된 접수입니다. 복원 후 확정해 주세요.");
     // 같은 접수(및 관련 교회)의 확정이 동시에 두 번 실행되지 않게 서버 잠금을 먼저 잡는다.
     // 잠금 실패·예외 시 어떤 쓰기·발송도 하지 않고 중단한다.
     const owner = crypto.randomUUID();

@@ -120,6 +120,13 @@
       "when": 1796662931113,
       "tag": "0016_imweb_sync_lock_expiry",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796665966663,
+      "tag": "0017_homepage_cancellation_archive",
+      "breakpoints": true
     }
   ]
 }

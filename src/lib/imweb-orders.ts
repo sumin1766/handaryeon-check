@@ -29,6 +29,16 @@ export type OrderRegistration = {
   matched_member_name?: string;
 };
 export type OrderLink = { order_no: string; pre_registration_id: string | null; manual: boolean };
+export type HomepageCancellation = "all" | "partial" | null;
+export function homepageCancellation(statuses: string[]): HomepageCancellation {
+  if (!statuses.length) return null;
+  const cancelled = statuses.filter((status) => status === "CANCEL").length;
+  return cancelled === statuses.length ? "all" : cancelled > 0 ? "partial" : null;
+}
+export function homepageCancellationOrderState(orders: Pick<ImwebOrder, "order_no" | "status">[]) {
+  return [...orders].sort((a, b) => a.order_no.localeCompare(b.order_no))
+    .map((order) => `${order.order_no}:${order.status}`).join(",");
+}
 export type RosterAttempt = {
   order_no: string;
   attempted_at: string;

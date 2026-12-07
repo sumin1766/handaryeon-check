@@ -24,6 +24,7 @@ import {
 import { parseCategoryFees, sumCategoryFees } from "./member-categories";
 import { personToMember } from "./change-diff";
 import { readSolapiConfig, solapiAuthorization } from "./solapi-notification.server";
+import { runHomepageCancellationArchive } from "./pre-registration-cancellation.server";
 
 type DB = SupabaseClient<Database>;
 type Obj = Record<string, unknown>;
@@ -529,7 +530,22 @@ export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean) 
         "주문 저장 완료. 납부 변경은 없으며 자동 납부 기록 확인이 필요합니다.",
       );
     }
-    return { busy: false, message: `${pending.length}건 동기화 완료 · 자동 납부 ${paidCount}건` };
+    let message = `${pending.length}건 동기화 완료 · 자동 납부 ${paidCount}건`;
+    let cancellation;
+    try {
+      cancellation = await runHomepageCancellationArchive(db, seasonId);
+    } catch (error) {
+      throw new Error(`${message} · 취소 보관 오류: ${error instanceof Error ? error.message : "알 수 없는 오류"}`);
+    }
+    if (cancellation.archived.length) {
+      const people = cancellation.archived.reduce((sum, row) => sum + row.people, 0);
+      const names = cancellation.archived.slice(0, 5).map((row) => row.churchName).join(", ");
+      const rest = cancellation.archived.length > 5 ? ` 외 ${cancellation.archived.length - 5}곳` : "";
+      message += ` · 홈페이지 취소로 ${cancellation.archived.length}곳(${people}명)이 인원에서 제외되었습니다: ${names}${rest}`;
+    }
+    if (cancellation.errors.length)
+      throw new Error(`${message} · 취소 보관 오류: ${cancellation.errors.join(" · ")}`);
+    return { busy: false, message };
   } finally {
     checked(
       await db.rpc("release_imweb_operation", { p_key: key, p_owner: owner }),
