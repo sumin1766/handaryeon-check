@@ -65,7 +65,14 @@ const LODGING_OPTIONS: { value: LodgingType; label: string }[] = [
   { value: "none", label: "비숙박" },
 ];
 
-export function ApplyForm({ showLookupLink = true }: { showLookupLink?: boolean }) {
+export function ApplyForm({
+  showLookupLink = true,
+  initialNotices,
+}: {
+  showLookupLink?: boolean;
+  // 첫 화면용: 라우트 로더가 함께 내려준 저장 안내 문구(문구만). 없으면 읽는 동안 빈 자리를 보여 준다.
+  initialNotices?: string[] | null;
+}) {
   // 인트로(안내 + 개인정보 동의) 통과 여부. 동의 시각만 화면에서 기록(선택 사항)하고 저장은 하지 않는다.
   const [consentedAt, setConsentedAt] = useState<string | null>(null);
   const [churchName, setChurchName] = useState("");
@@ -76,7 +83,7 @@ export function ApplyForm({ showLookupLink = true }: { showLookupLink?: boolean 
   const [rows, setRows] = useState<Row[]>([emptyRow()]);
   const [result, setResult] = useState<SubmitPreRegistrationResult | null>(null);
 
-  const { data: feeCfg } = useQuery({
+  const { data: feeCfg, isError: feeCfgError } = useQuery({
     queryKey: ["public-pre-reg-fee"],
     // 설정에서 안내 문구를 바꾸면 공개 폼에도 곧바로 반영되도록 짧게 갱신한다.
     refetchInterval: 15_000,
@@ -102,7 +109,7 @@ export function ApplyForm({ showLookupLink = true }: { showLookupLink?: boolean 
   });
   const preRegFee = feeCfg?.preRegFee ?? DEFAULT_PRE_REG_FEE;
   const categoryFees = feeCfg?.categoryFees ?? {};
-  const extraNotices = feeCfg?.notices ?? [];
+  const extraNotices = feeCfg?.notices ?? initialNotices ?? null;
   const maintenance = !!feeCfg?.maintenance;
   // 운영 시즌 수동 차단 (테스트 시즌 점검이 우선)
   const blockMessage = maintenance ? "" : (feeCfg?.blockMessage ?? "");
@@ -283,7 +290,15 @@ export function ApplyForm({ showLookupLink = true }: { showLookupLink?: boolean 
   if (!consentedAt) {
     return (
       <IntroScreen
-        notices={extraNotices.length ? extraNotices : DEFAULT_APPLY_NOTICES}
+        notices={
+          extraNotices
+            ? extraNotices.length
+              ? extraNotices
+              : DEFAULT_APPLY_NOTICES
+            : feeCfgError
+              ? DEFAULT_APPLY_NOTICES
+              : null
+        }
         showLookupLink={showLookupLink}
         maintenance={maintenance}
         blockMessage={blockMessage}
@@ -550,7 +565,7 @@ function IntroScreen({
   banner,
   onAgree,
 }: {
-  notices: string[];
+  notices: string[] | null;
   showLookupLink: boolean;
   maintenance: boolean;
   blockMessage: string;
@@ -598,7 +613,11 @@ function IntroScreen({
       <Card className="mt-5 p-5 sm:p-6">
         <h2 className="text-lg font-semibold sm:text-xl">접수 전 안내</h2>
         <ul className="mt-3 space-y-3 text-base leading-relaxed sm:text-lg sm:leading-relaxed">
-          {notices.map((n, i) => (
+          {notices === null &&
+            [0, 1, 2].map((i) => (
+              <li key={i} aria-hidden className="h-7 animate-pulse rounded bg-muted sm:h-8" />
+            ))}
+          {notices?.map((n, i) => (
             <li key={i} className="flex gap-2">
               <span aria-hidden className="mt-[0.45rem] h-1.5 w-1.5 shrink-0 rounded-full bg-foreground/60" />
               <span className="whitespace-pre-line break-words">{n}</span>
@@ -619,7 +638,7 @@ function IntroScreen({
             개인정보 수집·이용 및 접수 안내 발송에 동의합니다.
             <span className="mt-1 block text-sm leading-relaxed text-muted-foreground">
               (수집 항목: 교회명, 주소, 담당자명·연락처, 참석자 명단·연락처 / 이용 목적: 캠프 접수 처리 및 접수 안내·QR 발송 /
-              입력하신 담당자 연락처로 접수 안내 및 QR이 발송될 수 있습니다.)
+              입력하신 담당자 연락처로 접수 안내 및 체크인용 QR코드가 발송됩니다.)
             </span>
           </span>
         </label>

@@ -548,10 +548,10 @@ export function ImwebOrdersView(props: OrdersViewProps) {
                       }
                     />
                   </td>
-                  <td className="whitespace-nowrap px-3 py-3 font-medium">
+                  <td className="min-w-32 px-3 py-3 font-medium break-keep">
                     {o.church_name || "-"}
                   </td>
-                  <td className="px-3 py-3">{o.denomination || "-"}</td>
+                  <td className="whitespace-nowrap px-3 py-3">{o.denomination || "-"}</td>
                   <td className="whitespace-nowrap px-3 py-3">{o.manager_name || "-"}</td>
                   <td className="whitespace-nowrap px-3 py-3">
                     {o.manager_phone || "-"}
@@ -568,17 +568,17 @@ export function ImwebOrdersView(props: OrdersViewProps) {
                         ? "숙박"
                         : "비숙박"}
                   </td>
-                  <td className="px-3 py-3">
-                    <div className="flex flex-col items-start gap-1">
+                  <td className="whitespace-nowrap px-3 py-3">
+                    <div className="flex flex-col items-start gap-1.5">
                       <Badge
                         variant="secondary"
-                        className={
+                        className={`whitespace-nowrap ${
                           o.match_status === "linked"
                             ? "bg-chart-2/15 text-chart-2"
                             : o.match_status === "review"
                               ? "bg-chart-3/15 text-chart-3"
                               : "bg-muted text-muted-foreground"
-                        }
+                        }`}
                       >
                         {o.match_status === "linked"
                           ? "명단 제출됨"
@@ -589,6 +589,7 @@ export function ImwebOrdersView(props: OrdersViewProps) {
                       <Button
                         size="sm"
                         variant="ghost"
+                        className="h-7 justify-start whitespace-nowrap px-2"
                         disabled={pending || props.busy || props.syncing}
                         onClick={() => {
                           setLinkOrder(o);
@@ -599,23 +600,37 @@ export function ImwebOrdersView(props: OrdersViewProps) {
                         {o.registration_id ? "연결 변경" : "연결"}
                       </Button>
                       {o.notice && (
-                        <Badge
-                          variant={o.notice.status === "failed" ? "destructive" : "outline"}
-                          title={o.notice.reason ?? undefined}
-                        >
-                          {o.notice.status === "sent"
-                            ? `안내 발송됨 ${shortTime(o.notice.attempted_at)}`
-                            : o.notice.status === "sending"
-                              ? "발송 확인 중"
-                              : "실패"}
-                        </Badge>
+                        <div className="flex flex-col items-start gap-1">
+                          <Badge
+                            variant="secondary"
+                            title={o.notice.reason ?? undefined}
+                            className={`whitespace-nowrap ${
+                              o.notice.status === "sent"
+                                ? "bg-chart-2/15 text-chart-2"
+                                : o.notice.status === "failed"
+                                  ? "bg-destructive/10 text-destructive"
+                                  : "bg-chart-1/15 text-chart-1"
+                            }`}
+                          >
+                            {o.notice.status === "sent"
+                              ? "안내 발송됨"
+                              : o.notice.status === "sending"
+                                ? "발송 확인 중"
+                                : "발송 실패"}
+                          </Badge>
+                          {o.notice.attempted_at && (
+                            <div className="whitespace-nowrap text-xs text-muted-foreground">
+                              {shortTime(o.notice.attempted_at)}
+                            </div>
+                          )}
+                        </div>
                       )}
                     </div>
                   </td>
                   <td className="whitespace-nowrap px-3 py-3">
-                    <Badge variant="outline">{paymentLabel(o)}</Badge>
+                    <Badge variant="outline" className="whitespace-nowrap">{paymentLabel(o)}</Badge>
                     {o.status === "STANDBY" && o.payment_time && (
-                      <div className="mt-1 text-xs text-muted-foreground">
+                      <div className="mt-1 whitespace-nowrap text-xs text-muted-foreground">
                         {shortTime(o.payment_time)}
                       </div>
                     )}
@@ -623,7 +638,7 @@ export function ImwebOrdersView(props: OrdersViewProps) {
                   <td className="whitespace-nowrap px-3 py-3 text-xs text-muted-foreground">
                     {formatKst(o.order_time)}
                   </td>
-                  <td className={`px-3 py-3 ${o.status === "CANCEL" ? "text-destructive" : ""}`}>
+                  <td className={`whitespace-nowrap px-3 py-3 ${o.status === "CANCEL" ? "text-destructive" : ""}`}>
                     <Checkbox
                       checked={o.status === "CANCEL"}
                       disabled
