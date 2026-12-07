@@ -127,6 +127,13 @@
       "when": 1796665966663,
       "tag": "0017_homepage_cancellation_archive",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796666678604,
+      "tag": "0018_allow_homepage_cancelled_status",
+      "breakpoints": true
     }
   ]
 }

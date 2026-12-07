@@ -64,8 +64,9 @@ export async function runHomepageCancellationArchive(db: DB, seasonId: string): 
       if (homepageCancellation(linkedOrders.map((order) => order.status)) !== "all") continue;
       if (previous && !previous.restored_at) continue;
       if (previous?.restored_at && previous.restored_order_state === state) continue;
-      const raw = checked(await db.rpc("archive_homepage_cancellation", { p_season: seasonId, p_id: reg.id }),
-        "취소 보관 처리 실패") as unknown as ArchiveResult;
+      const rpc = await db.rpc("archive_homepage_cancellation", { p_season: seasonId, p_id: reg.id });
+      if (rpc.error) throw new Error(archiveErrorReason(rpc.error));
+      const raw = rpc.data as unknown as ArchiveResult;
       if (raw.reason === "checked_in") {
         result.checkedIn++;
         continue;
@@ -86,4 +87,11 @@ export async function restoreHomepageCancellation(db: DB, seasonId: string, regi
   if (!raw.restored) throw new Error("취소 보관 복원에 실패했습니다.");
   if (raw.church_id) await recomputeChurchFee(db, raw.church_id, seasonId);
   return { id: registrationId, people: raw.people ?? 0 };
+}
+
+// One-line, PII-free reason from a DB error (message + SQLSTATE only, never details).
+function archiveErrorReason(error: { message?: string; code?: string }): string {
+  const code = error.code ? ` (${error.code})` : "";
+  if (error.code === "23514") return `상태 값 제약 위반으로 보관하지 못했습니다${code}`;
+  return `${error.message ?? "알 수 없는 DB 오류"}${code}`;
 }

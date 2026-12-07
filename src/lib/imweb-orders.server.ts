@@ -535,16 +535,16 @@ export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean) 
     try {
       cancellation = await runHomepageCancellationArchive(db, seasonId);
     } catch (error) {
-      throw new Error(`${message} · 취소 보관 오류: ${error instanceof Error ? error.message : "알 수 없는 오류"}`);
+      message += ` · 취소 보관 오류: ${error instanceof Error ? error.message : "알 수 없는 오류"}`;
     }
-    if (cancellation.archived.length) {
+    if (cancellation?.archived.length) {
       const people = cancellation.archived.reduce((sum, row) => sum + row.people, 0);
       const names = cancellation.archived.slice(0, 5).map((row) => row.churchName).join(", ");
       const rest = cancellation.archived.length > 5 ? ` 외 ${cancellation.archived.length - 5}곳` : "";
       message += ` · 홈페이지 취소로 ${cancellation.archived.length}곳(${people}명)이 인원에서 제외되었습니다: ${names}${rest}`;
     }
-    if (cancellation.errors.length)
-      throw new Error(`${message} · 취소 보관 오류: ${cancellation.errors.join(" · ")}`);
+    if (cancellation?.errors.length)
+      message += ` · 취소 보관 오류: ${cancellation.errors.join(" · ")}`;
     return { busy: false, message };
   } finally {
     checked(
