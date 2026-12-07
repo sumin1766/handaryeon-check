@@ -87,8 +87,9 @@ function StatusBadge({ status }: { status: string }) {
   return <Badge variant="secondary" className={`h-8 shrink-0 whitespace-nowrap text-xs ${meta.className}`}>{meta.label}</Badge>;
 }
 
-function NotificationDisplay({ notification, sending = false, onFailure, expanded = false }: {
+function NotificationDisplay({ notification, sending = false, onFailure, expanded = false, represented = false }: {
   notification: NotificationResult | null | undefined;
+  represented?: boolean;
   sending?: boolean;
   onFailure: () => void;
   expanded?: boolean;
@@ -102,6 +103,9 @@ function NotificationDisplay({ notification, sending = false, onFailure, expande
   }[status];
   const className = `h-8 shrink-0 whitespace-nowrap text-xs ${meta.className}`;
   const sentTime = notification?.sent_at ? formatKst(notification.sent_at) : "-";
+  if (represented && !sending) {
+    return <Badge variant="secondary" className={`h-8 shrink-0 whitespace-nowrap text-xs ${STATUS_META["applied"]?.className ?? ""}`}>대표 접수로 발송됨</Badge>;
+  }
   return (
     <div className="flex flex-col items-start gap-1">
       {status === "failed" ? (
@@ -425,7 +429,7 @@ function PreRegAdminContent({ password, onAuthLost }: { password: string; onAuth
                   <td className="min-w-40 px-3 py-2 whitespace-nowrap">
                     <div className="flex flex-col items-start gap-1">
                       <StatusBadge status={r.status} />
-                      <NotificationDisplay notification={r.notification}
+                      <NotificationDisplay notification={r.notification} represented={r.notification_represented}
                         onFailure={() => { setOpenId(r.id); setFailureId(r.id); }} />
                       {r.needs_additional_payment && (
                         <span className="inline-flex whitespace-nowrap rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white">
@@ -663,7 +667,7 @@ function DetailDialog({
             </DialogHeader>
 
             <div className="flex flex-col items-start gap-2">
-              <NotificationDisplay notification={reg.notification} sending={sending}
+              <NotificationDisplay notification={reg.notification} represented={reg.notification_represented} sending={sending}
                 onFailure={onFailureToggle} expanded={showFailure} />
               {showFailure && reg.notification?.status === "failed" && (
                 <div className="max-w-full break-words text-sm text-destructive">

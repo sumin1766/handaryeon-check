@@ -57,3 +57,23 @@ export function notificationLabel(result: NotificationResult | null | undefined)
   if (result?.status === "failed") return `실패 · ${result.failure_reason ?? "발송 오류"}`;
   return `미발송${result?.failure_reason ? ` · ${result.failure_reason}` : ""}`;
 }
+export const REPRESENTED_REASON = "대표 접수로 발송됨";
+
+export type NotificationGroupReg = {
+  id: string; season_id: string; church_id: string | null; manager_phone: string | null;
+  status: string; applied_at: string | null; created_at: string;
+};
+/** 같은 시즌·같은 교회·같은 담당자 연락처(숫자만)인 확정 접수 묶음. 대표 = 가장 먼저 확정된 접수. */
+export function notificationGroup(regs: NotificationGroupReg[], id: string): { representativeId: string; memberIds: string[] } | null {
+  const target = regs.find((r) => r.id === id);
+  if (!target) return null;
+  const digits = (p: string | null) => (p ?? "").replace(/\D/g, "");
+  const phone = digits(target.manager_phone);
+  const members = target.church_id && phone
+    ? regs.filter((r) => r.id === id || (r.status === "applied" && r.season_id === target.season_id
+        && r.church_id === target.church_id && digits(r.manager_phone) === phone))
+    : [target];
+  const sorted = [...members].sort((a, b) =>
+    (a.applied_at ?? a.created_at).localeCompare(b.applied_at ?? b.created_at) || a.id.localeCompare(b.id));
+  return { representativeId: sorted[0]!.id, memberIds: sorted.map((r) => r.id) };
+}

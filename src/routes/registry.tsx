@@ -36,6 +36,10 @@ import { useDuplicateDismissals } from "@/lib/use-duplicate-dismissals";
 import { useServerFn } from "@tanstack/react-start";
 import { getSessionPassword } from "@/lib/session-password";
 import { recordRegistryEdit } from "@/lib/registry-change-log.functions";
+import { listPreRegistrations } from "@/lib/pre-registration-admin.functions";
+import { updatePreRegistrationBasicInfo } from "@/lib/pre-registration-basic-info.functions";
+import { BasicInfoEditButton } from "@/components/pre-registration-basic-info-dialog";
+import { DenominationSelect } from "@/components/denomination-select";
 import { batchColorIndex } from "@/lib/change-diff";
 import {
   findLinkedPreRegistrations,
@@ -474,6 +478,11 @@ function ChurchDialog({
   const [contact, setContact] = useState(church.contact_name ?? "");
   const [phone, setPhone] = useState(church.phone ?? "");
   const [memo, setMemo] = useState(church.memo ?? "");
+  const [editing, setEditing] = useState(false);
+  const cancelEdit = () => {
+    setName(church.name ?? ""); setDenom(church.denomination ?? ""); setContact(church.contact_name ?? "");
+    setPhone(church.phone ?? ""); setMemo(church.memo ?? ""); setEditing(false);
+  };
 
   const initial: Record<CatKey, Person[]> = {
     ms_l: [], ms_n: [], fs_l: [], fs_n: [], ma_l: [], ma_n: [], fa_l: [], fa_n: [],
@@ -609,7 +618,7 @@ function ChurchDialog({
 
   return (
     <Dialog open onOpenChange={(v) => { if (!v) onClose(); }}>
-      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto" onOpenAutoFocus={(e) => e.preventDefault()}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {church.name}
@@ -620,6 +629,23 @@ function ChurchDialog({
           </DialogTitle>
         </DialogHeader>
 
+        {!editing ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+            <div><div className="text-xs text-muted-foreground">교회명</div><div className="break-words">{church.name || "-"}</div></div>
+            <div><div className="text-xs text-muted-foreground">교단</div><div className="break-words">{church.denomination || "-"}</div></div>
+            <div>
+              <div className="text-xs text-muted-foreground">담당자{primaryManager ? " (대표)" : ""}</div>
+              <div className="break-words">{(primaryManager ? primaryManager.name : church.contact_name) || "-"}</div>
+              {primaryManager && (
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  대표 담당자로 통일 표시 중입니다. 원본 담당자 정보는 그대로 보존됩니다.
+                </p>
+              )}
+            </div>
+            <div><div className="text-xs text-muted-foreground">전화번호{primaryManager ? " (대표)" : ""}</div><div className="tabular-nums">{(primaryManager ? primaryManager.phone : church.phone) || "-"}</div></div>
+            <div className="md:col-span-2"><div className="text-xs text-muted-foreground">비고</div><div className="whitespace-pre-wrap break-words">{church.memo || "-"}</div></div>
+          </div>
+        ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div>
             <Label className="text-xs">교회명</Label>
@@ -627,7 +653,7 @@ function ChurchDialog({
           </div>
           <div>
             <Label className="text-xs">교단</Label>
-            <Input value={denom} onChange={(e) => setDenom(e.target.value)} disabled={!canEdit} />
+            <DenominationSelect value={denom} onChange={setDenom} />
           </div>
           <div>
             <Label className="text-xs">담당자{primaryManager ? " (대표)" : ""}</Label>
@@ -657,6 +683,8 @@ function ChurchDialog({
             <Textarea value={memo} onChange={(e) => setMemo(e.target.value)} disabled={!canEdit} className="min-h-[60px]" />
           </div>
         </div>
+        )}
+        {editing && batchIds.length > 0 && <ManagerChangeSection churchId={church.id} />}
 
         {merged && (
           <div className="mt-3 rounded border p-2">
@@ -753,15 +781,151 @@ function ChurchDialog({
               <Trash2 className="h-4 w-4 mr-1" /> 교회 삭제
             </Button>
           )}
-          <Button variant="outline" onClick={onClose}><X className="h-4 w-4 mr-1" />닫기</Button>
-          {canEdit && (
-            <Button onClick={() => save.mutate()} disabled={save.isPending}>
-              <Save className="h-4 w-4 mr-1" />저장
-            </Button>
+          {!editing && <Button variant="outline" onClick={onClose}><X className="h-4 w-4 mr-1" />닫기</Button>}
+          {canEdit && !editing && (
+            <Button onClick={() => setEditing(true)}><Pencil className="h-4 w-4 mr-1" />수정</Button>
+          )}
+          {canEdit && editing && (
+            <>
+              <Button variant="outline" onClick={cancelEdit} disabled={save.isPending}>취소</Button>
+              <Button onClick={() => save.mutate()} disabled={save.isPending}>
+                <Save className="h-4 w-4 mr-1" />저장
+              </Button>
+            </>
           )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+type AdminReg = Awaited<ReturnType<typeof listPreRegistrations>>["rows"][number];
+const maskPhone = (p: string | null) => {
+  const d = (p ?? "").replace(/\D/g, "");
+  return d.length >= 8 ? `${d.slice(0, 3)}-****-${d.slice(-4)}` : d || "-";
+};
+
+/** 참석자 중 담당자 변경 — 사전접수 관리와 같은 저장 경로(updatePreRegistrationBasicInfo)만 사용. */
+function ManagerChangeSection({ churchId }: { churchId: string }) {
+  const password = getSessionPassword() ?? "";
+  const list = useServerFn(listPreRegistrations);
+  const saveFn = useServerFn(updatePreRegistrationBasicInfo);
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ["pre-reg-admin"], queryFn: () => list({ data: { password } }), enabled: !!password, retry: false });
+  const regs = useMemo(
+    () => (q.data?.rows ?? [])
+      .filter((r: AdminReg) => r.church_id === churchId && (r.status === "applied" || r.status === "needs_review"))
+      .sort((a: AdminReg, b: AdminReg) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)),
+    [q.data, churchId],
+  );
+  const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<"one" | "all">("one");
+  const [pick, setPick] = useState<{ name: string; phone: string } | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (!password || q.isError) return null;
+  if (q.isLoading) return <div className="mt-2 text-xs text-muted-foreground">담당자 정보를 불러오는 중…</div>;
+  if (regs.length === 0) return null;
+  if (regs.length === 1) {
+    return <div className="mt-2"><BasicInfoEditButton password={password} reg={regs[0]!} label="담당자 변경" /></div>;
+  }
+
+  const toInput = (r: AdminReg, managerName: string, managerPhone: string) => ({
+    password, id: r.id, churchName: r.church_name, denomination: r.denomination ?? "", managerName, managerPhone,
+  });
+  const unify = async () => {
+    if (!pick) return;
+    setSaving(true); setError(null);
+    const done: AdminReg[] = [];
+    try {
+      for (const r of regs) {
+        if (r.manager_name.trim() === pick.name.trim() && r.manager_phone.replace(/\D/g, "") === pick.phone) continue;
+        await saveFn({ data: toInput(r, pick.name, pick.phone) });
+        done.push(r);
+      }
+      toast.success(`접수 ${regs.length}건의 담당자를 통일했습니다.`);
+      setOpen(false); setConfirming(false); setPick(null);
+    } catch (e) {
+      const failed: string[] = [];
+      for (const r of done.reverse()) {
+        try { await saveFn({ data: toInput(r, r.manager_name, r.manager_phone) }); }
+        catch { failed.push(r.church_name); }
+      }
+      const msg = e instanceof Error ? e.message : "저장에 실패했습니다.";
+      setError(failed.length
+        ? `${msg} 되돌리기에 실패한 접수가 ${failed.length}건 있습니다. 사전접수 관리에서 확인해 주세요.`
+        : `${msg} 이미 바꾼 접수는 원래대로 되돌렸습니다.`);
+      setConfirming(false);
+    } finally {
+      setSaving(false);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["pre-reg-admin"] }),
+        qc.invalidateQueries({ queryKey: ["handover-notes"] }),
+        qc.invalidateQueries({ queryKey: ["registry"] }),
+        qc.invalidateQueries({ queryKey: ["church-managers"] }),
+      ]);
+    }
+  };
+
+  return (
+    <div className="mt-2">
+      <Button size="sm" variant="outline" onClick={() => { setMode("one"); setPick(null); setConfirming(false); setError(null); setOpen(true); }}>담당자 변경</Button>
+      <Dialog open={open} onOpenChange={(o) => !saving && setOpen(o)}>
+        <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>담당자 변경</DialogTitle></DialogHeader>
+          {!confirming ? (
+            <div className="space-y-3 text-sm">
+              <div className="space-y-1">
+                <label className="flex items-start gap-2"><input type="radio" checked={mode === "one"} onChange={() => setMode("one")} className="mt-1" />(가) 이 접수만 변경</label>
+                <label className="flex items-start gap-2"><input type="radio" checked={mode === "all"} onChange={() => setMode("all")} className="mt-1" />(나) 교회 전체를 한 명으로 통일</label>
+              </div>
+              {mode === "one" ? (
+                <ul className="space-y-2">
+                  {regs.map((r: AdminReg, i: number) => (
+                    <li key={r.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded border p-2">
+                      <div className="min-w-0 break-words">#{i + 1} {r.manager_name} · {maskPhone(r.manager_phone)} · {r.members.length}명</div>
+                      <BasicInfoEditButton password={password} reg={r} label="이 접수 변경" />
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <ul className="space-y-1">
+                  {regs.flatMap((r: AdminReg, i: number) => r.members.filter((m) => m.name.trim()).map((m) => {
+                    const ph = (m.phone ?? "").replace(/\D/g, "");
+                    const ok = /^010\d{8}$/.test(ph);
+                    const selected = pick?.name === m.name && pick?.phone === ph;
+                    return (
+                      <li key={`${r.id}-${m.id}`}>
+                        <label className={`flex items-center gap-2 rounded border p-2 ${ok ? "" : "opacity-50"}`}>
+                          <input type="radio" disabled={!ok} checked={selected} onChange={() => setPick({ name: m.name, phone: ph })} />
+                          <span className="min-w-0 break-words">{m.name} · {ok ? maskPhone(ph) : "연락처 없음 (선택 불가)"}</span>
+                          <span className="ml-auto shrink-0 text-xs text-muted-foreground">#{i + 1} 접수</span>
+                        </label>
+                      </li>
+                    );
+                  }))}
+                </ul>
+              )}
+              {error && <p className="text-destructive">{error}</p>}
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => setOpen(false)}>닫기</Button>
+                {mode === "all" && <Button disabled={!pick} onClick={() => { setError(null); setConfirming(true); }}>다음</Button>}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3 text-sm">
+              <p className="break-words">접수 {regs.length}건의 담당자가 모두 {pick?.name}({maskPhone(pick?.phone ?? "")})로 바뀝니다. 이후 알림톡은 이 번호로 1건만 발송됩니다. 기존 담당자 정보는 보관됩니다.</p>
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => setConfirming(false)} disabled={saving}>뒤로</Button>
+                <Button onClick={unify} disabled={saving}>{saving ? "저장 중…" : "저장"}</Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }
 

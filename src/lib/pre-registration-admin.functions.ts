@@ -6,7 +6,7 @@ import { computeAdditionalPayment } from "./additional-payment";
 import { z } from "zod";
 import { personToMember } from "./change-diff";
 import { parseCategoryFees, sumCategoryFees, type CategoryFeeMap } from "./member-categories";
-import type { NotificationResult } from "./solapi-notification";
+import { notificationGroup, type NotificationResult } from "./solapi-notification";
 
 export type PreRegStatus = "submitted" | "applied" | "needs_review";
 
@@ -39,6 +39,8 @@ export type AdminPreRegistration = {
   /** operating = 확정 건, 접수 명단(people)에서 읽은 값 */
   source: "operating" | "pre";
   notification: NotificationResult | null;
+  /** 같은 담당자 번호 묶음의 다른 접수로 이미 발송됨 (표시 전용) */
+  notification_represented: boolean;
   /** 확정 후 자가 수정으로 회비가 늘어 추가 납부가 필요한지 (표시 전용) */
   needs_additional_payment: boolean;
 };
@@ -187,6 +189,8 @@ export const listPreRegistrations = createServerFn({ method: "POST" })
         members: op ?? byReg.get(r.id) ?? [],
         source: (op ? "operating" : "pre") as "operating" | "pre",
         notification: notificationByReg.get(r.id) ?? null,
+        notification_represented: r.status === "applied" && notificationByReg.get(r.id)?.status !== "sent"
+          && (notificationGroup(regs ?? [], r.id)?.memberIds ?? []).some((x) => x !== r.id && notificationByReg.get(x)?.status === "sent"),
         needs_additional_payment: !!computeAdditionalPayment({
           status: r.status,
           expectedFee: r.expected_fee,

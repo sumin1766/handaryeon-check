@@ -19,7 +19,7 @@ type Reg = {
   members: { id: string; name: string; phone: string | null }[];
 };
 
-export function BasicInfoEditButton({ password, reg, disabled }: { password: string; reg: Reg; disabled?: boolean }) {
+export function BasicInfoEditButton({ password, reg, disabled, label = "기본 정보 수정" }: { password: string; reg: Reg; disabled?: boolean; label?: string }) {
   const qc = useQueryClient();
   const save = useServerFn(updatePreRegistrationBasicInfo);
   const [open, setOpen] = useState(false);
@@ -50,6 +50,8 @@ export function BasicInfoEditButton({ password, reg, disabled }: { password: str
         qc.invalidateQueries({ queryKey: ["pre-reg-admin"] }),
         qc.invalidateQueries({ queryKey: ["pre-reg-admin-changes", reg.id] }),
         qc.invalidateQueries({ queryKey: ["handover-notes"] }),
+        qc.invalidateQueries({ queryKey: ["registry"] }),
+        qc.invalidateQueries({ queryKey: ["church-managers"] }),
       ]);
       toast.success(res.churchNote ? `기본 정보를 수정했습니다. (${res.churchNote})` : "기본 정보를 수정했습니다.");
       setOpen(false);
@@ -61,7 +63,7 @@ export function BasicInfoEditButton({ password, reg, disabled }: { password: str
 
   return (
     <>
-      <Button size="sm" variant="outline" onClick={start} disabled={disabled}>기본 정보 수정</Button>
+      <Button size="sm" variant="outline" onClick={start} disabled={disabled}>{label}</Button>
       <Dialog open={open} onOpenChange={(o) => !saving && setOpen(o)}>
         <DialogContent className="max-w-md">
           <DialogHeader><DialogTitle>{review ? "변경 내용 확인" : "기본 정보 수정"}</DialogTitle></DialogHeader>

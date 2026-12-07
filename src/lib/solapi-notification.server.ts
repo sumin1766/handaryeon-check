@@ -2,7 +2,7 @@ import { createServerOnlyFn } from "@tanstack/react-start";
 import { setResponseStatus } from "@tanstack/react-start/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
-import { buildAlimtalkMessage, notificationRoleAllowed, type NotificationResult, type SolapiConfig } from "./solapi-notification";
+import { buildAlimtalkMessage, notificationGroup, notificationRoleAllowed, REPRESENTED_REASON, type NotificationResult, type SolapiConfig } from "./solapi-notification";
 
 // Read only inside a server-only boundary. No credential/config values are returned to the browser.
 export const readSolapiConfig = createServerOnlyFn((): SolapiConfig => ({
@@ -82,11 +82,28 @@ export async function sendRegistrationNotification(
   fetcher: typeof fetch = fetch,
 ): Promise<NotificationResult> {
   const { data: reg, error } = await db.from("pre_registrations")
-    .select("status, access_token, manager_phone, church_name, manager_name, season_id").eq("id", id).maybeSingle();
+    .select("status, access_token, manager_phone, church_name, manager_name, season_id, church_id").eq("id", id).maybeSingle();
   if (error || !reg) throw new Error("사전접수 건을 찾을 수 없습니다.");
   if (reg.status !== "applied" || !reg.access_token?.trim()) throw new Error("확정완료 및 접근 토큰이 있는 건만 발송할 수 있습니다.");
   const { data: season } = await db.from("seasons").select("is_active").eq("id", reg.season_id).maybeSingle();
   if (!season?.is_active) throw new Error("활성 시즌 건만 발송할 수 있습니다.");
+  // 같은 교회·같은 담당자 번호 묶음은 1건만: 자동 발송은 묶음에 성공 건이 있으면 생략, 재발송은 대표 접수로.
+  if (reg.church_id) {
+    const { data: siblings } = await db.from("pre_registrations")
+      .select("id, season_id, church_id, manager_phone, status, applied_at, created_at")
+      .eq("season_id", reg.season_id).eq("church_id", reg.church_id);
+    const group = notificationGroup(siblings ?? [], id);
+    if (group && group.memberIds.length > 1) {
+      if (automatic) {
+        const others = group.memberIds.filter((x) => x !== id);
+        const { data: sent } = await db.from("pre_registration_notifications")
+          .select("pre_registration_id").in("pre_registration_id", others).eq("status", "sent").limit(1);
+        if (sent?.length) return { status: "unsent", sent_at: null, message_id: null, failure_reason: REPRESENTED_REASON };
+      } else if (group.representativeId !== id) {
+        return sendRegistrationNotification(db, group.representativeId, false, config, fetcher);
+      }
+    }
+  }
   const lock = crypto.randomUUID();
   const { data: claimed, error: claimError } = await db.rpc("claim_pre_registration_notification", { p_id: id, p_automatic: automatic, p_lock: lock });
   if (claimError) throw new Error("발송 잠금 저장에 실패했습니다.");
