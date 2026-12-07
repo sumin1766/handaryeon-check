@@ -643,7 +643,17 @@ function ChurchDialog({
               )}
             </div>
             <div><div className="text-xs text-muted-foreground">전화번호{primaryManager ? " (대표)" : ""}</div><div className="tabular-nums">{(primaryManager ? primaryManager.phone : church.phone) || "-"}</div></div>
-            <div className="md:col-span-2"><div className="text-xs text-muted-foreground">비고</div><div className="whitespace-pre-wrap break-words">{church.memo || "-"}</div></div>
+            <div className="md:col-span-2">
+              <div className="text-xs text-muted-foreground">비고</div>
+              {canEdit && batchIds.length > 0 ? (
+                <div className="space-y-1">
+                  <Textarea value={memo} onChange={(e) => setMemo(e.target.value)} className="min-h-[60px]" />
+                  {memo !== (church.memo ?? "") && (
+                    <Button size="sm" variant="outline" onClick={() => save.mutate()} disabled={save.isPending}>비고 저장</Button>
+                  )}
+                </div>
+              ) : <div className="whitespace-pre-wrap break-words">{church.memo || "-"}</div>}
+            </div>
           </div>
         ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -684,7 +694,7 @@ function ChurchDialog({
           </div>
         </div>
         )}
-        {editing && batchIds.length > 0 && <ManagerChangeSection churchId={church.id} />}
+        {canEdit && !editing && batchIds.length > 0 && <ManagerChangeSection churchId={church.id} />}
 
         {merged && (
           <div className="mt-3 rounded border p-2">
@@ -782,7 +792,7 @@ function ChurchDialog({
             </Button>
           )}
           {!editing && <Button variant="outline" onClick={onClose}><X className="h-4 w-4 mr-1" />닫기</Button>}
-          {canEdit && !editing && (
+          {canEdit && !editing && batchIds.length === 0 && (
             <Button onClick={() => setEditing(true)}><Pencil className="h-4 w-4 mr-1" />수정</Button>
           )}
           {canEdit && editing && (
@@ -829,7 +839,7 @@ function ManagerChangeSection({ churchId }: { churchId: string }) {
   if (q.isLoading) return <div className="mt-2 text-xs text-muted-foreground">담당자 정보를 불러오는 중…</div>;
   if (regs.length === 0) return null;
   if (regs.length === 1) {
-    return <div className="mt-2"><BasicInfoEditButton password={password} reg={regs[0]!} label="담당자 변경" /></div>;
+    return <div className="mt-2"><BasicInfoEditButton password={password} reg={regs[0]!} label="수정" /></div>;
   }
 
   const toInput = (r: AdminReg, managerName: string, managerPhone: string) => ({
@@ -871,7 +881,7 @@ function ManagerChangeSection({ churchId }: { churchId: string }) {
 
   return (
     <div className="mt-2">
-      <Button size="sm" variant="outline" onClick={() => { setMode("one"); setPick(null); setConfirming(false); setError(null); setOpen(true); }}>담당자 변경</Button>
+      <Button size="sm" variant="outline" onClick={() => { setMode("one"); setPick(null); setConfirming(false); setError(null); setOpen(true); }}>수정</Button>
       <Dialog open={open} onOpenChange={(o) => !saving && setOpen(o)}>
         <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto">
           <DialogHeader><DialogTitle>담당자 변경</DialogTitle></DialogHeader>

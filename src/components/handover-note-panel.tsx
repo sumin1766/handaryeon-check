@@ -53,7 +53,7 @@ function Row({ id, currentManager, note }: { id: string; currentManager?: string
             <div>명단 제출 시 담당자: {hasOrig ? `${note?.name || "-"} · ${formatHandoverPhone(note?.phone ?? null) || "-"}` : <span className="text-muted-foreground">담당자 변경 없음</span>}</div>
             <div className="whitespace-pre-wrap break-words">메모: {note?.memo || <span className="text-muted-foreground">-</span>}</div>
           </div>
-          <Button size="sm" variant="outline" onClick={start}>수정</Button>
+          <Button size="sm" variant="outline" onClick={start}>메모 수정</Button>
         </div>
       ) : (
         <div className="space-y-2">
