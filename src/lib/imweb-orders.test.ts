@@ -411,3 +411,18 @@ describe("send-only contacts", () => {
     assert.equal(validSendPhone("0101234567"), false);
   });
 });
+
+describe("orderGroupTotals", () => {
+  const o = (x: Partial<import("./imweb-orders").ImwebOrder>) => ({ order_no: "1", season_id: "s", order_time: "", status: "PAY_COMPLETE", pay_type: "card", payment_time: null, total_price: 0, prod_no: [15], quantity: 0, church_name: "", denomination: "", manager_name: "", manager_phone: "", synced_at: "", ...x });
+  it("sums people with the same condition as the count", async () => {
+    const { orderGroupTotals } = await import("./imweb-orders");
+    const rows = [o({ quantity: 3 }), o({ quantity: 2, status: "CANCEL" }), o({ quantity: 4, prod_no: [16] })];
+    assert.deepEqual(orderGroupTotals(rows, "lodging"), { count: 1, people: 3, amount: 0, missingPeople: 0 });
+    assert.equal(orderGroupTotals(rows, "cancelled").people, 2);
+  });
+  it("adds unpaid amount and counts missing people as 0", async () => {
+    const { orderGroupTotals } = await import("./imweb-orders");
+    const rows = [o({ pay_type: "cash", status: "PAY_WAIT", quantity: 5, total_price: 100000 }), o({ pay_type: "cash", status: "PAY_WAIT", quantity: null as unknown as number, total_price: 20000 })];
+    assert.deepEqual(orderGroupTotals(rows, "unpaid"), { count: 2, people: 5, amount: 120000, missingPeople: 1 });
+  });
+});

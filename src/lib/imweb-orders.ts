@@ -158,6 +158,16 @@ export function inOrderGroup(o: ImwebOrder, group: OrderGroupFilter) {
   if (group === "unpaid") return o.pay_type === "cash" && o.status === "PAY_WAIT";
   return o.prod_no.includes(group === "lodging" ? 15 : 16);
 }
+export function orderGroupTotals(rows: ImwebOrder[], group: OrderGroupFilter) {
+  const hit = rows.filter((o) => inOrderGroup(o, group));
+  const valid = (n: unknown) => typeof n === "number" && Number.isFinite(n);
+  return {
+    count: hit.length,
+    people: hit.reduce((n, o) => n + (valid(o.quantity) ? o.quantity : 0), 0),
+    amount: hit.reduce((n, o) => n + (valid(o.total_price) ? o.total_price : 0), 0),
+    missingPeople: hit.filter((o) => !valid(o.quantity)).length,
+  };
+}
 export function filterOrderRows(
   rows: OrderView[],
   filters: {

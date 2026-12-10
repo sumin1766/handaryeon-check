@@ -15,6 +15,7 @@ import { getSessionPassword } from "@/lib/session-password";
 import { formatKst, krw } from "@/lib/format";
 import {
   inOrderGroup,
+  orderGroupTotals,
   orderGroupLabels,
   orderExportHeaders,
   orderExportRow,
@@ -444,7 +445,7 @@ export function ImwebOrdersView(props: OrdersViewProps) {
         {(Object.keys(orderGroupLabels) as OrderGroupFilter[]).map((key) => (
           <Button
             key={key}
-            className="min-h-12 px-5"
+            className="h-14 px-5"
             variant={group === key ? "default" : "outline"}
             aria-pressed={group === key}
             disabled={key === "unpaid" && (props.syncing || props.busy || pending)}
@@ -459,8 +460,21 @@ export function ImwebOrdersView(props: OrdersViewProps) {
             }}
           >
             {key === "unpaid" && props.syncing && <RefreshCw className="h-4 w-4 animate-spin" />}
-            {orderGroupLabels[key]} {props.rows.filter((o) => inOrderGroup(o, key)).length}
-            {key === "unpaid" && props.syncing ? " · 동기화 중…" : ""}
+            {(() => {
+              const t = orderGroupTotals(props.rows, key);
+              return (
+                <span className="flex flex-col items-start leading-tight whitespace-nowrap">
+                  <span>
+                    {orderGroupLabels[key]} {t.count}
+                    {key === "unpaid" && props.syncing ? " · 동기화 중…" : ""}
+                  </span>
+                  <span className={`text-xs font-normal ${group === key ? "text-primary-foreground/80" : "text-muted-foreground"}`}>
+                    {t.people.toLocaleString("ko-KR")}명
+                    {key === "unpaid" ? ` · ₩${t.amount.toLocaleString("ko-KR")}` : ""}
+                  </span>
+                </span>
+              );
+            })()}
           </Button>
         ))}
         <span className="text-xs text-muted-foreground">
