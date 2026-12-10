@@ -441,11 +441,12 @@ export function ImwebOrdersView(props: OrdersViewProps) {
           </>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
         {(Object.keys(orderGroupLabels) as OrderGroupFilter[]).map((key) => (
           <Button
             key={key}
-            className="h-14 px-5"
+            className="h-14 w-full min-w-0 justify-start px-3 sm:w-auto sm:px-5"
             variant={group === key ? "default" : "outline"}
             aria-pressed={group === key}
             disabled={key === "unpaid" && (props.syncing || props.busy || pending)}
@@ -477,6 +478,7 @@ export function ImwebOrdersView(props: OrdersViewProps) {
             })()}
           </Button>
         ))}
+        </div>
         <span className="text-xs text-muted-foreground">
           {unpaidSyncStatus.minutesAgo === null
             ? "동기화 기록 없음"
