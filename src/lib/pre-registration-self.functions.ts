@@ -47,6 +47,8 @@ export type PreRegistrationSelfDetail = {
   members: SelfMember[];
   /** 확정 후 회비 증가 시 추가 납부 안내 (표시 전용) */
   additionalPayment: AdditionalPayment | null;
+  /** 납부 확인 여부 (표시 전용, 시각·수단은 내려보내지 않는다) */
+  paid: boolean;
 };
 
 const memberSchema = z
@@ -157,6 +159,7 @@ async function loadDetail(id: string): Promise<PreRegistrationSelfDetail> {
       category: (m.category as MemberCategory) ?? "male_student",
     })),
     additionalPayment,
+    paid: !!reg.paid,
   };
 }
 

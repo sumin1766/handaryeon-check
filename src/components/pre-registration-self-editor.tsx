@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { krw } from "@/lib/format";
 import { type AdditionalPayment } from "@/lib/additional-payment";
+import { selfFeeDisplay } from "@/lib/self-fee-display";
 import { AttendeeExcelBar } from "@/components/attendee-excel-bar";
 import { PRE_REG_FORM_NOTICES } from "@/lib/pre-registration-config";
 import {
@@ -49,6 +50,11 @@ const STATUS_LABELS: Record<PreRegistrationSelfDetail["status"], string> = {
   applied: "확정완료",
   needs_review: "수정됨 · 재검토 필요",
 };
+const PaidBadge = () => (
+  <span className="inline-flex shrink-0 items-center rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700">
+    납부 확인
+  </span>
+);
 const phoneOptional = (c: string) => isPhoneOptional(c);
 const emptyRow = (): SelfMember => ({
   name: "",
@@ -135,6 +141,12 @@ export function PreRegistrationSelfEditor({ initial }: { initial: PreRegistratio
   const noneCount = rows.filter((r) => r.lodging_type === "none").length;
   const lodgingCount = rows.length - noneCount;
   const expectedFee = sumCategoryFees(rows.map((r) => r.category), detail.categoryFees ?? {}, detail.unitFee);
+  // 납부 회비 = 저장된 총 회비 − 추가 납부 차액(additional-payment 계산값). 편집 중에도 고정.
+  const feeView = selfFeeDisplay({
+    paid: detail.paid,
+    total: expectedFee,
+    paidFee: detail.expectedFee - (detail.additionalPayment?.delta ?? 0),
+  });
 
   const diff = useMemo(() => {
     const key = (m: SelfMember) => `${m.name.trim()}|${m.phone.trim()}|${m.category}|${m.lodging_type}`;
@@ -352,10 +364,28 @@ export function PreRegistrationSelfEditor({ initial }: { initial: PreRegistratio
 
       <Card className="mt-5 flex flex-wrap items-center justify-between gap-3 p-4">
         <div>
-          <div className="text-sm text-muted-foreground">
-            예상 회비 (분류별 설정 합계 · {rows.length}명)
-          </div>
-          <div className="text-2xl font-bold">{krw(expectedFee)}</div>
+          {feeView.mode === "paid_additional" ? (
+            <>
+              <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                <span className="whitespace-nowrap">납부 회비 {krw(feeView.paidFee)}</span>
+                <PaidBadge />
+              </div>
+              <div className="mt-1 text-sm font-semibold text-destructive">
+                추가 납부 예상 회비 ({rows.length}명 기준)
+              </div>
+              <div className="text-2xl font-bold text-destructive">{krw(feeView.additional)}</div>
+            </>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                <span>
+                  {feeView.mode === "paid" ? "납부 회비" : "예상 회비"} (분류별 설정 합계 · {rows.length}명)
+                </span>
+                {feeView.mode === "paid" && <PaidBadge />}
+              </div>
+              <div className="text-2xl font-bold">{krw(expectedFee)}</div>
+            </>
+          )}
         </div>
         <Button
           size="lg"
@@ -378,15 +408,23 @@ export function PreRegistrationSelfEditor({ initial }: { initial: PreRegistratio
                   인원: {detail.headCount}명 → {rows.length}명 (
                   {diff.countDelta > 0 ? `+${diff.countDelta}` : diff.countDelta}명)
                 </p>
-                <p>
-                  예상 회비: {krw(detail.expectedFee)} → {krw(expectedFee)} (
-                  {diff.feeDelta > 0
-                    ? `추가 징수 ${krw(diff.feeDelta)}`
-                    : diff.feeDelta < 0
-                      ? `환불 ${krw(-diff.feeDelta)}`
-                      : "변동 없음"}
-                  )
-                </p>
+                {feeView.mode === "unpaid" ? (
+                  <p>
+                    예상 회비: {krw(detail.expectedFee)} → {krw(expectedFee)} (
+                    {diff.feeDelta > 0
+                      ? `추가 징수 ${krw(diff.feeDelta)}`
+                      : diff.feeDelta < 0
+                        ? `환불 ${krw(-diff.feeDelta)}`
+                        : "변동 없음"}
+                    )
+                  </p>
+                ) : feeView.mode === "paid_additional" ? (
+                  <p>
+                    납부 회비: {krw(feeView.paidFee)} (납부 확인) · 추가 납부 예상 회비: {krw(feeView.additional)}
+                  </p>
+                ) : (
+                  <p>납부 회비: {krw(expectedFee)} (납부 확인)</p>
+                )}
                 <p>추가된 참석자: {diff.added.length ? diff.added.join(", ") : "없음"}</p>
                 <p>삭제된 참석자: {diff.removed.length ? diff.removed.join(", ") : "없음"}</p>
                 {detail.status === "applied" && (
