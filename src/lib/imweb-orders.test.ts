@@ -8,6 +8,8 @@ import {
 } from "./imweb-orders.server";
 import {
   matchOrder,
+  feeTargets,
+  feeVariables,
   orderLinkCandidates,
   sortOrderExportRows,
   rosterPreviewLists,
@@ -424,5 +426,39 @@ describe("orderGroupTotals", () => {
     const { orderGroupTotals } = await import("./imweb-orders");
     const rows = [o({ pay_type: "cash", status: "PAY_WAIT", quantity: 5, total_price: 100000 }), o({ pay_type: "cash", status: "PAY_WAIT", quantity: null as unknown as number, total_price: 20000 })];
     assert.deepEqual(orderGroupTotals(rows, "unpaid"), { count: 2, people: 5, amount: 120000, missingPeople: 1 });
+  });
+});
+
+describe("회비 납부 안내 대상", () => {
+  const fo = (p: Partial<OrderView>): OrderView => ({
+    order_no: "1", season_id: "s", order_time: "2026-11-01T00:00:00Z", status: "PAY_WAIT", pay_type: "cash",
+    payment_time: null, total_price: 100000, prod_no: [15], quantity: 5, church_name: "가교회", denomination: "",
+    manager_name: "홍길동", manager_phone: "01012345678", synced_at: "", registration_id: null,
+    match_status: "missing", candidates: [], notice: null, ...p });
+  it("미납(무통장 입금대기)만 대상", () => {
+    const r = feeTargets([fo({}), fo({ order_no: "2", pay_type: "card", status: "STANDBY" }),
+      fo({ order_no: "3", status: "STANDBY" }), fo({ order_no: "4", status: "CANCEL" })], false, {});
+    assert.deepEqual(r.targets.map((o) => o.order_no), ["1"]);
+    assert.equal(r.excludedRows.length, 0);
+  });
+  it("선택 발송: 취소·입금 확인·번호 오류·주문 정보 없음 제외", () => {
+    const r = feeTargets([fo({ order_no: "1", status: "CANCEL" }), fo({ order_no: "2", status: "STANDBY" }),
+      fo({ order_no: "3", manager_phone: "0212345678" }), fo({ order_no: "4", total_price: 0 }), fo({ order_no: "5" })],
+      false, {}, ["1", "2", "3", "4", "5", "9"]);
+    assert.deepEqual(r.targets.map((o) => o.order_no), ["5"]);
+    assert.deepEqual(r.excludedRows.map((o) => o.reason), ["cancelled", "paid", "invalid", "noinfo", "missing"]);
+  });
+  it("변수: 금액은 쉼표 포함·원 제외, 이름이 숫자면 담당자", () => {
+    assert.deepEqual(feeVariables(fo({ manager_name: "01012345678", total_price: 1200000 })),
+      { "#{교회명}": "가교회", "#{담당자명}": "담당자", "#{인원}": "5", "#{금액}": "1,200,000" });
+    assert.equal(feeVariables(fo({}))["#{금액}"], "100,000");
+  });
+  it("같은 주문은 한 번만, 포함 체크 시에만 재발송", () => {
+    const rows = [fo({}), fo({}), fo({ order_no: "2" })], sent = { "1": "2026-12-16T00:00:00Z" };
+    assert.deepEqual(feeTargets(rows, false, {}).targets.map((o) => o.order_no), ["1", "2"]);
+    const r = feeTargets(rows, false, sent);
+    assert.deepEqual(r.targets.map((o) => o.order_no), ["2"]);
+    assert.equal(r.excludedRows[0]?.reason, "sent");
+    assert.equal(feeTargets(rows, true, sent).resendCount, 1);
   });
 });

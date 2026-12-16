@@ -59,6 +59,7 @@ function OrdersContent({ password, admin }: { password: string; admin: boolean }
       registrations={query.data?.registrations ?? []}
       syncedAt={query.data?.syncedAt ?? null}
       templateReady={query.data?.templateReady ?? false}
+      feeTemplateReady={query.data?.feeTemplateReady ?? false}
       admin={admin}
       loading={query.isFetching}
       syncing={sync.isPending}

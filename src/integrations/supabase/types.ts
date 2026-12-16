@@ -321,6 +321,55 @@ export type Database = {
         }
         Relationships: []
       }
+      imweb_fee_attempts: {
+        Row: {
+          attempted_at: string
+          id: string
+          message_id: string | null
+          order_no: string
+          reason: string | null
+          recipient_hash: string
+          season_id: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempted_at?: string
+          id?: string
+          message_id?: string | null
+          order_no: string
+          reason?: string | null
+          recipient_hash: string
+          season_id: string
+          status: string
+        }
+        Update: {
+          attempted_at?: string
+          id?: string
+          message_id?: string | null
+          order_no?: string
+          reason?: string | null
+          recipient_hash?: string
+          season_id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "imweb_fee_attempts_order_no_fkey"
+            columns: ["order_no"]
+            isOneToOne: false
+            referencedRelation: "imweb_orders"
+            referencedColumns: ["order_no"]
+          },
+          {
+            foreignKeyName: "imweb_fee_attempts_season_id_fkey"
+            columns: ["season_id"]
+            isOneToOne: false
+            referencedRelation: "seasons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       imweb_operation_locks: {
         Row: {
           owner: string

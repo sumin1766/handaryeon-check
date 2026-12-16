@@ -8,6 +8,8 @@ import {
   rosterPreview,
   sendRosterNotices,
   saveSendContacts,
+  feePreview,
+  sendFeeNotices,
 } from "./imweb-orders.server";
 const auth = z.object({ password: z.string().default("") });
 const rosterInput = auth.extend({
@@ -80,4 +82,31 @@ export const saveImwebSendContacts = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { db, seasonId } = await authorizeImweb(data.password, true);
     return saveSendContacts(db, seasonId, data.contacts);
+  });
+export const previewFeeNotices = createServerFn({ method: "POST" })
+  .inputValidator((v: unknown) => rosterInput.strict().parse(v))
+  .handler(async ({ data }) => {
+    const { db, seasonId } = await authorizeImweb(data.password, true);
+    const p = await feePreview(db, seasonId, data.includeSent, data.orderNos);
+    return {
+      recipients: p.recipients,
+      excludedRows: p.excludedRows,
+      resendCount: p.resendCount,
+      version: p.version,
+      count: p.count,
+      orderCount: p.count,
+      invalid: [] as { order_no: string; church_name: string; reason: string }[],
+      templateReady: p.templateReady,
+    };
+  });
+export const sendImwebFeeNotices = createServerFn({ method: "POST" })
+  .inputValidator((v: unknown) =>
+    rosterInput
+      .extend({ version: z.string().regex(/^[a-f0-9]{64}$/) })
+      .strict()
+      .parse(v),
+  )
+  .handler(async ({ data }) => {
+    const { db, seasonId } = await authorizeImweb(data.password, true);
+    return sendFeeNotices(db, seasonId, data.includeSent, data.version, data.orderNos);
   });

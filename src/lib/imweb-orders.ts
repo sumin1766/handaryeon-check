@@ -51,6 +51,7 @@ export type OrderView = ImwebOrder & {
   match_status: "linked" | "missing" | "review";
   candidates: OrderRegistration[];
   notice: RosterAttempt | null;
+  fee_notice?: FeeAttempt | null;
   send_phone_set?: boolean;
   send_override?: { phone: string; name: string | null };
 };
@@ -426,4 +427,45 @@ export function rosterPreviewLists(rows: OrderView[], valid: {phone: string; ord
   if (selected) for (const id of selected) if (!rows.some((o) => o.order_no===id))
     excludedRows.push({order_no:id,church_name:"조회 불가 주문",manager_name:"(이름 없음)",phone:"",reason:"missing",sent_at:null,merged_church:null});
   return {recipients, excludedRows, resendCount: includeSent ? valid.filter((g) => !!sentTimes[g.phone] || g.orders.some((o) => o.notice?.status === "sent")).length : 0};
+}
+
+// 회비 납부 안내: 대상·제외 사유·변수. 미리보기와 실제 발송이 같은 함수를 쓴다.
+export type FeeAttempt = { order_no: string; attempted_at: string; status: string; reason: string | null };
+export type FeeExcludeReason = "cancelled" | "paid" | "invalid" | "sent" | "noinfo" | "missing";
+export type FeePreviewRow = RosterPreviewRow & { quantity: number; total_price: number };
+export type FeeExcludedRow = FeePreviewRow & { reason: FeeExcludeReason; sent_at: string | null; merged_church: null };
+export const feeAmountText = (n: number) => String(Math.trunc(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+export const feeVariables = (o: Pick<ImwebOrder, "church_name" | "manager_name" | "quantity" | "total_price">) => ({
+  "#{교회명}": o.church_name,
+  "#{담당자명}": rosterManagerName(o.manager_name),
+  "#{인원}": String(Math.trunc(o.quantity)),
+  "#{금액}": feeAmountText(o.total_price),
+});
+// sentAt: 주문번호 -> 마지막 발송 성공 시각. 주문 건별로 보내며 같은 주문은 한 번만 대상이 된다.
+export function feeTargets(rows: OrderView[], includeSent: boolean, sentAt: Record<string, string>, orderNos?: string[]) {
+  const selected = orderNos ? new Set(orderNos) : null;
+  const positive = (n: unknown) => typeof n === "number" && Number.isFinite(n) && n > 0;
+  const safe = (o: OrderView): FeePreviewRow => ({ order_no: o.order_no, church_name: o.church_name,
+    manager_name: displayManagerName(o.manager_name), phone: maskedOrderPhone(o.manager_phone),
+    quantity: positive(o.quantity) ? o.quantity : 0, total_price: positive(o.total_price) ? o.total_price : 0,
+    ...(o.send_override ? { override: o.send_override } : {}) });
+  const targets: OrderView[] = [], excludedRows: FeeExcludedRow[] = [], seen = new Set<string>();
+  let resendCount = 0;
+  for (const o of rows) {
+    if (seen.has(o.order_no)) continue;
+    if (selected ? !selected.has(o.order_no) : !inOrderGroup(o, "unpaid")) continue;
+    seen.add(o.order_no);
+    const sent = sentAt[o.order_no] ?? null;
+    const reason: FeeExcludeReason | null = o.status === "CANCEL" ? "cancelled"
+      : !inOrderGroup(o, "unpaid") ? "paid"
+      : !positive(o.quantity) || !positive(o.total_price) ? "noinfo"
+      : !validSendPhone(o.manager_phone) ? "invalid"
+      : sent && !includeSent ? "sent" : null;
+    if (reason) excludedRows.push({ ...safe(o), reason, sent_at: sent, merged_church: null });
+    else { targets.push(o); if (sent) resendCount++; }
+  }
+  if (selected) for (const id of selected) if (!seen.has(id))
+    excludedRows.push({ order_no: id, church_name: "조회 불가 주문", manager_name: "(이름 없음)", phone: "",
+      quantity: 0, total_price: 0, reason: "missing", sent_at: null, merged_church: null });
+  return { targets, recipients: targets.map(safe), excludedRows, resendCount };
 }

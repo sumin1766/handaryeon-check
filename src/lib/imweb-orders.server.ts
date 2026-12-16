@@ -6,6 +6,9 @@ import {
   orderLinkCandidates,
   maskedOrderPhone,
   rosterManagerName,
+  feeTargets,
+  feeVariables,
+  unpaidOrderSyncStatus,
   rosterPreviewLists,
   type MatchingMember,
   rosterTargets,
@@ -49,6 +52,7 @@ export function imwebAutoPaymentCandidates(
   return autoPaidCandidates(orders, registrations).filter((r) => !recordedIds.includes(r.id));
 }
 export const imwebRosterEnabled = (value: string | undefined) => value === "on";
+export const imwebFeeEnabled = (value: string | undefined) => value === "on";
 export function imwebNeedsDetail(existing: ImwebOrder | undefined, status: string, total: number) {
   return existing?.status !== "CANCEL" &&
     (!existing || !status || status !== existing.status || total !== existing.total_price);
@@ -247,6 +251,18 @@ async function readAttempts(db: DB, seasonId: string) {
     if (page.length < 1000) return rows;
   }
 }
+async function readFeeAttempts(db: DB, seasonId: string) {
+  const rows: { order_no: string; attempted_at: string; status: string; reason: string | null }[] = [];
+  for (let offset = 0; ; offset += 1000) {
+    const page = checked(
+      await db.from("imweb_fee_attempts").select("order_no,attempted_at,status,reason")
+        .eq("season_id", seasonId).order("attempted_at", { ascending: false }).order("id").range(offset, offset + 999),
+      "회비 안내 발송 기록 조회 실패",
+    ) ?? [];
+    rows.push(...page);
+    if (page.length < 1000) return rows;
+  }
+}
 async function readMatchingMembers(db: DB, registrationIds: string[]): Promise<MatchingMember[]> {
   const members: MatchingMember[] = [];
   for (let i=0; i<registrationIds.length; i+=100) for (let offset=0;;offset+=1000) {
@@ -258,13 +274,14 @@ async function readMatchingMembers(db: DB, registrationIds: string[]): Promise<M
   return members;
 }
 export async function imwebDashboard(db: DB, seasonId: string, displayCandidates = true) {
-  const [orders, registrations, attempts, state, autoIds, sendContacts] = await Promise.all([
+  const [orders, registrations, attempts, state, autoIds, sendContacts, feeAttempts] = await Promise.all([
     readOrders(db, seasonId),
     readRegistrations(db, seasonId),
     readAttempts(db, seasonId),
     db.from("imweb_sync_state").select("synced_at").eq("season_id", seasonId).maybeSingle(),
     readAutoPaymentIds(db, seasonId),
     readSendContacts(db, seasonId),
+    readFeeAttempts(db, seasonId),
   ]);
   const links = await readLinks(
     db,
@@ -289,6 +306,7 @@ export async function imwebDashboard(db: DB, seasonId: string, displayCandidates
       match_status: registrationId ? "linked" : attendeeMatch ? "review" : match.match_status,
       candidates,
       send_phone_set: sendContacts.some((c) => c.order_no === o.order_no),
+      fee_notice: feeAttempts.find((a) => a.order_no === o.order_no) ?? null,
       notice: attempt
         ? {
             order_no: attempt.order_no,
@@ -307,9 +325,19 @@ export async function imwebDashboard(db: DB, seasonId: string, displayCandidates
     !!cfg.apiKey &&
     !!cfg.apiSecret &&
     !!cfg.pfId;
+  const feeTemplateReady =
+    !!process.env["SOLAPI_TEMPLATE_ID_FEE"]?.trim() &&
+    imwebFeeEnabled(process.env["SOLAPI_FEE_ENABLED"]) &&
+    !!cfg.apiKey &&
+    !!cfg.apiSecret &&
+    !!cfg.pfId;
   return {
     seasonId,
     rows,
+    feeTemplateReady,
+    feeSentAt: Object.fromEntries(
+      [...feeAttempts].reverse().filter((a) => a.status === "sent").map((a) => [a.order_no, a.attempted_at]),
+    ) as Record<string, string>,
     registrations: displayRegs,
     syncedAt: checked(state, "동기화 시각 조회 실패")?.synced_at ?? null,
     templateReady,
@@ -823,5 +851,125 @@ export async function sendRosterNotices(
       await db.rpc("release_imweb_operation", { p_key: key, p_owner: owner }),
       "발송 잠금 해제 실패",
     );
+  }
+}
+
+// 회비 납부 안내: 주문 건별 발송. 대상은 항상 DB 사본에서 다시 판정한다.
+export async function feePreview(db: DB, seasonId: string, includeSent: boolean, orderNos?: string[]) {
+  const dashboard = await imwebDashboard(db, seasonId, false);
+  const rows = applySendContacts(dashboard.rows, await readSendContacts(db, seasonId));
+  const lists = feeTargets(rows, includeSent, dashboard.feeSentAt, orderNos);
+  const version = await hash(
+    JSON.stringify([
+      "fee",
+      orderNos ? [...new Set(orderNos)].sort() : null,
+      includeSent,
+      lists.recipients,
+      lists.excludedRows,
+      lists.targets.map((o) => [o.order_no, digitsOnly(o.manager_phone), o.manager_name, o.status, o.pay_type]),
+    ]),
+  );
+  return { ...lists, version, templateReady: dashboard.feeTemplateReady, count: lists.targets.length };
+}
+export async function sendFeeNotices(
+  db: DB,
+  seasonId: string,
+  includeSent: boolean,
+  version: string,
+  orderNos?: string[],
+) {
+  const cfg = readSolapiConfig();
+  const templateId = process.env["SOLAPI_TEMPLATE_ID_FEE"]?.trim() ?? "";
+  if (!templateId || !imwebFeeEnabled(process.env["SOLAPI_FEE_ENABLED"]) || !cfg.apiKey || !cfg.apiSecret || !cfg.pfId)
+    throw new Error("템플릿 승인 대기");
+  const syncedAt = async () =>
+    checked(
+      await db.from("imweb_sync_state").select("synced_at").eq("season_id", seasonId).maybeSingle(),
+      "동기화 상태 조회 실패",
+    )?.synced_at ?? null;
+  // 5분 넘은 사본으로는 보내지 않는다. 동기화가 실패하면 여기서 중단된다.
+  if (unpaidOrderSyncStatus(await syncedAt(), Date.now()).needsSync) {
+    const synced = await syncImweb(db, seasonId, false);
+    if (synced.busy) throw new Error(synced.message);
+    if (unpaidOrderSyncStatus(await syncedAt(), Date.now()).needsSync)
+      throw new Error("동기화를 확인하지 못해 발송하지 않았습니다.");
+  }
+  const owner = crypto.randomUUID(),
+    key = "imweb-sync";
+  if (!checked(await db.rpc("claim_imweb_operation", { p_key: key, p_owner: owner }), "발송 잠금 실패"))
+    throw new Error("동기화가 진행 중입니다. 잠시 후 다시 눌러 주세요.");
+  try {
+    const preview = await feePreview(db, seasonId, includeSent, orderNos);
+    if (!preview.templateReady) throw new Error("템플릿 승인 대기");
+    if (preview.version !== version) throw new Error("대상이 변경되었습니다. 다시 확인해 주세요.");
+    const config = { ...cfg, templateId, fallbackSms: false };
+    let sent = 0,
+      failed = 0;
+    for (const order of preview.targets) {
+      const phone = digitsOnly(order.manager_phone),
+        orderKey = `imweb-fee:${seasonId}:${order.order_no}`;
+      if (!checked(await db.rpc("claim_imweb_operation", { p_key: orderKey, p_owner: owner }), "주문 발송 잠금 실패")) {
+        failed++;
+        continue;
+      }
+      const record = checked(
+        await db.from("imweb_fee_attempts").insert({ order_no: order.order_no, season_id: seasonId,
+          recipient_hash: await hash(phone), attempted_at: new Date().toISOString(), status: "sending" })
+          .select("id").single(),
+        "발송 기록 생성 실패",
+      );
+      let status = "failed",
+        reason: string | null = "응답을 확인하지 못했습니다. 솔라피 접수 여부를 확인해 주세요.",
+        messageId: string | null = null,
+        definitive = false;
+      try {
+        const response = await fetch("https://api.solapi.com/messages/v4/send-many/detail", {
+          method: "POST",
+          redirect: "manual",
+          signal: AbortSignal.timeout(12000),
+          headers: { "Content-Type": "application/json", Authorization: await solapiAuthorization(config) },
+          body: JSON.stringify({
+            messages: [
+              {
+                to: phone,
+                type: "ATA",
+                kakaoOptions: { pfId: config.pfId, templateId: config.templateId, disableSms: true, variables: feeVariables(order) },
+              },
+            ],
+            showMessageList: true,
+            strict: true,
+            allowDuplicates: false,
+          }),
+        });
+        const body = obj(await response.json()),
+          rejected = array(body["failedMessageList"]).map(obj)[0];
+        const accepted = array(body["messageList"])
+          .map(obj)
+          .find((m) => str(m["statusCode"]) === "2000" && str(m["messageId"]));
+        if (response.ok && accepted && !rejected) {
+          status = "sent";
+          reason = null;
+          messageId = str(accepted["messageId"]);
+          definitive = true;
+          sent++;
+        } else if (rejected || (response.status >= 400 && response.status < 500)) {
+          reason = `솔라피 발송 거절 (${rejected ? str(rejected["statusCode"]) : response.status}). 템플릿·채널·잔액을 확인해 주세요.`;
+          definitive = true;
+          failed++;
+        } else failed++;
+      } catch {
+        failed++;
+      }
+      checked(
+        await db.from("imweb_fee_attempts").update({ status, reason, message_id: messageId }).eq("id", record?.id ?? ""),
+        "발송 결과 저장 실패. 재발송 전 접수 여부를 확인해 주세요.",
+      );
+      // 응답이 불확실하면 주문 잠금을 남겨 같은 주문에 두 번 보내지 않는다.
+      if (definitive)
+        checked(await db.rpc("release_imweb_operation", { p_key: orderKey, p_owner: owner }), "발송 잠금 해제 실패");
+    }
+    return { sent, failed };
+  } finally {
+    checked(await db.rpc("release_imweb_operation", { p_key: key, p_owner: owner }), "발송 잠금 해제 실패");
   }
 }

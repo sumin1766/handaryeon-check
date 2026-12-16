@@ -9,7 +9,7 @@ import { Search, RefreshCw, Link2, Send, Download, Copy } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { previewRosterNotices, sendImwebRosterNotices, saveImwebSendContacts } from "@/lib/imweb-orders.functions";
+import { previewRosterNotices, sendImwebRosterNotices, saveImwebSendContacts, previewFeeNotices, sendImwebFeeNotices } from "@/lib/imweb-orders.functions";
 import { validSendPhone } from "@/lib/imweb-orders";
 import { getSessionPassword } from "@/lib/session-password";
 import { formatKst, krw } from "@/lib/format";
@@ -27,6 +27,7 @@ import {
   displayManagerName,
   type RosterPreviewRow,
   type RosterExcludedRow,
+  type FeeExcludeReason,
   type OrderGroupFilter,
   isMissingRoster,
   paymentLabel,
@@ -38,9 +39,12 @@ import {
   type OrderRegistration,
 } from "@/lib/imweb-orders";
 
+type FeeInfo = { quantity?: number; total_price?: number };
+const feeInfo = (o: FeeInfo) =>
+  o.quantity != null && o.total_price != null ? ` · ${o.quantity}명 · ₩${o.total_price.toLocaleString("ko-KR")}` : "";
 type Preview = {
-  recipients: RosterPreviewRow[];
-  excludedRows: RosterExcludedRow[];
+  recipients: (RosterPreviewRow & FeeInfo)[];
+  excludedRows: (Omit<RosterExcludedRow, "reason"> & FeeInfo & { reason: RosterExcludedRow["reason"] | FeeExcludeReason })[];
   resendCount: number;
   version: string;
   count: number;
@@ -55,6 +59,7 @@ export type OrdersViewProps = {
   registrations: OrderRegistration[];
   syncedAt: string | null;
   templateReady: boolean;
+  feeTemplateReady?: boolean;
   admin: boolean;
   loading: boolean;
   syncing: boolean;
@@ -97,7 +102,8 @@ export function ImwebOrdersView(props: OrdersViewProps) {
     [group, setGroup] = useState<OrderGroupFilter | null>(null),
     [selected, setSelected] = useState<string[]>([]),
     [previewSelection, setPreviewSelection] = useState<string[] | null>(null),
-    [previewIncludeSent, setPreviewIncludeSent] = useState(false);
+    [previewIncludeSent, setPreviewIncludeSent] = useState(false),
+    [previewKind, setPreviewKind] = useState<"roster" | "fee">("roster");
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 60000);
@@ -106,6 +112,8 @@ export function ImwebOrdersView(props: OrdersViewProps) {
   const unpaidSyncStatus = unpaidOrderSyncStatus(props.syncedAt, now);
   const selectedPreview = useServerFn(previewRosterNotices),
     selectedSend = useServerFn(sendImwebRosterNotices),
+    feePreviewFn = useServerFn(previewFeeNotices),
+    feeSend = useServerFn(sendImwebFeeNotices),
     qc = useQueryClient();
   const [linkOrder, setLinkOrder] = useState<OrderView | null>(null),
     [selectedId, setSelectedId] = useState(""),
@@ -279,13 +287,16 @@ export function ImwebOrdersView(props: OrdersViewProps) {
     .map(([order_no, v]) => ({ order_no, phone: validSendPhone(v.phone) ? v.phone.replace(/[^0-9]/g, "") : "", manager_name: v.name.trim() }));
   const previewMerged = preview?.excludedRows.filter((o) => o.reason === "duplicate").length ?? 0;
   const previewResend = preview?.resendCount ?? 0;
-  const openPreview = async (ids: string[] | null) => {
-    const result = ids
+  const loadFeePreview = (ids: string[] | null, sent: boolean): Promise<Preview> =>
+    feePreviewFn({ data: { password: getSessionPassword() ?? "", includeSent: sent, ...(ids ? { orderNos: ids } : {}) } });
+  const openPreview = async (ids: string[] | null, kind: "roster" | "fee" = "roster") => {
+    const result = kind === "fee" ? await loadFeePreview(ids, includeSent) : ids
       ? await selectedPreview({
           data: { password: getSessionPassword() ?? "", includeSent, orderNos: ids },
         })
       : await props.onPreview(includeSent);
     setPreviewSelection(ids);
+    setPreviewKind(kind);
     setPreviewIncludeSent(includeSent);
     showPreview(result);
   };
@@ -402,6 +413,29 @@ export function ImwebOrdersView(props: OrdersViewProps) {
         </label>
         {props.admin && (
           <>
+            {group === "unpaid" ? (
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!props.feeTemplateReady || pending || props.busy || props.syncing}
+                  onClick={() => void run(() => openPreview(null, "fee"))}
+                >
+                  <Send className="h-4 w-4" />
+                  회비 안내 전체 발송
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!props.feeTemplateReady || !visibleSelected.length || pending || props.busy || props.syncing}
+                  onClick={() => void run(() => openPreview([...visibleSelected], "fee"))}
+                >
+                  <Send className="h-4 w-4" />
+                  회비 안내 선택 발송({visibleSelected.length})
+                </Button>
+              </>
+            ) : (
+              <>
             <Button
               size="sm"
               variant="outline"
@@ -426,6 +460,8 @@ export function ImwebOrdersView(props: OrdersViewProps) {
               <Send className="h-4 w-4" />
               선택 발송({visibleSelected.length})
             </Button>
+              </>
+            )}
             <span className="text-xs text-muted-foreground">선택 {visibleSelected.length}건</span>
             <label className="flex items-center gap-2 text-xs">
               <Checkbox
@@ -435,7 +471,7 @@ export function ImwebOrdersView(props: OrdersViewProps) {
               />
               이미 보낸 곳 포함
             </label>
-            {!props.templateReady && (
+            {!(group === "unpaid" ? props.feeTemplateReady : props.templateReady) && (
               <span className="text-xs text-muted-foreground">템플릿 승인 대기</span>
             )}
           </>
@@ -639,6 +675,30 @@ export function ImwebOrdersView(props: OrdersViewProps) {
                         <Link2 className="h-3 w-3" />
                         {o.registration_id ? "연결 변경" : "연결"}
                       </Button>
+                      {o.fee_notice && (
+                        <div className="flex flex-col items-start gap-1">
+                          <Badge
+                            variant="secondary"
+                            title={o.fee_notice.reason ?? undefined}
+                            className={`whitespace-nowrap ${
+                              o.fee_notice.status === "sent"
+                                ? "bg-chart-2/15 text-chart-2"
+                                : o.fee_notice.status === "failed"
+                                  ? "bg-destructive/10 text-destructive"
+                                  : "bg-chart-1/15 text-chart-1"
+                            }`}
+                          >
+                            {o.fee_notice.status === "sent"
+                              ? "회비 안내 발송됨"
+                              : o.fee_notice.status === "sending"
+                                ? "회비 안내 확인 중"
+                                : "회비 안내 발송 실패"}
+                          </Badge>
+                          <div className="whitespace-nowrap text-xs text-muted-foreground">
+                            {shortTime(o.fee_notice.attempted_at)}
+                          </div>
+                        </div>
+                      )}
                       {o.notice && (
                         <div className="flex flex-col items-start gap-1">
                           <Badge
@@ -768,17 +828,17 @@ export function ImwebOrdersView(props: OrdersViewProps) {
       >
         <DialogContent className="max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>명단 제출 안내 발송 확인</DialogTitle>
+            <DialogTitle>{previewKind === "fee" ? "회비 납부 안내 발송 확인" : "명단 제출 안내 발송 확인"}</DialogTitle>
           </DialogHeader>
           <p className="text-base font-semibold">
-            {displayCount}곳에 '명단 제출 안내' 알림톡을 보냅니다
+            {displayCount}곳에 '{previewKind === "fee" ? "회비 납부 안내" : "명단 제출 안내"}' 알림톡을 보냅니다
           </p>
           <div className="max-h-[45vh] space-y-4 overflow-y-auto">
             <section className="space-y-2">
               <h3 className="text-sm font-semibold">보내는 곳 ({displayCount})</h3>
               {preview?.recipients.filter((o) => !demoted.has(o.order_no)).map((o) => (
                 <div key={o.order_no} className="text-sm">
-                  <p>{o.church_name} · {o.manager_name} · {o.phone}
+                  <p>{o.church_name} · {o.manager_name} · {o.phone}{feeInfo(o)}
                     {o.override && <span className="ml-1 rounded bg-primary/10 px-1.5 text-xs text-primary">직접 입력한 번호</span>}</p>
                   {o.override && <ContactInputs value={editOf(o.order_no)} onChange={(v) => setEdit(o.order_no, v)} />}
                 </div>
@@ -787,7 +847,7 @@ export function ImwebOrdersView(props: OrdersViewProps) {
                 const v = editOf(o.order_no), d = v.phone.replace(/[^0-9]/g, "");
                 return (
                   <div key={o.order_no} className="text-sm">
-                    <p>{o.church_name} · {v.name.trim() || o.manager_name} · 010-****-{d.slice(-4)}
+                    <p>{o.church_name} · {v.name.trim() || o.manager_name} · 010-****-{d.slice(-4)}{feeInfo(o)}
                       <span className="ml-1 rounded bg-primary/10 px-1.5 text-xs text-primary">직접 입력한 번호</span></p>
                     <ContactInputs value={v} onChange={(nv) => setEdit(o.order_no, nv)} />
                   </div>
@@ -805,8 +865,8 @@ export function ImwebOrdersView(props: OrdersViewProps) {
                 ))}
                 {preview!.excludedRows.filter((o) => !promoted.includes(o)).map((o) => (
                   <div key={o.order_no}>
-                  <p className={`text-sm ${({invalid:"text-destructive",cancelled:"text-chart-4",linked:"text-chart-2",duplicate:"text-chart-1",sent:"text-chart-3",review:"text-chart-5",missing:"text-muted-foreground"})[o.reason]}`}>
-                    {o.church_name} · {o.manager_name} · {({cancelled:"취소",linked:"명단 제출됨",invalid:"번호 오류",sent:"이미 보냄",duplicate:"같은 연락처 중복",review:"연결 확인 필요",missing:"조회 불가"})[o.reason]}
+                  <p className={`text-sm ${({invalid:"text-destructive",cancelled:"text-chart-4",linked:"text-chart-2",duplicate:"text-chart-1",sent:"text-chart-3",review:"text-chart-5",missing:"text-muted-foreground",paid:"text-chart-2",noinfo:"text-destructive"})[o.reason]}`}>
+                    {o.church_name} · {o.manager_name} · {({cancelled:"취소",linked:"명단 제출됨",invalid:"번호 오류",sent:"이미 보냄",duplicate:"같은 연락처 중복",review:"연결 확인 필요",missing:"조회 불가",paid:"입금 확인됨(미납 아님)",noinfo:"주문 정보 없음"})[o.reason]}
                     {o.reason === "sent" && o.sent_at ? ` (${shortTime(o.sent_at)})` : ""}
                     {o.reason === "duplicate" ? ` (${o.merged_church}와 합침)` : ""}
                     {o.override && <span className="ml-1 rounded bg-primary/10 px-1.5 text-xs text-primary">직접 입력한 번호</span>}
@@ -820,7 +880,9 @@ export function ImwebOrdersView(props: OrdersViewProps) {
             ); })()}
           </div>
           <p className="text-xs text-muted-foreground">
-            참가자 명단을 1월 6일(수)까지 제출해 달라는 안내 + [명단 제출하기] 버튼
+            {previewKind === "fee"
+              ? "주문별 인원·금액이 들어간 회비 납부 안내 · 같은 연락처라도 주문 건별로 보냅니다"
+              : "참가자 명단을 1월 6일(수)까지 제출해 달라는 안내 + [명단 제출하기] 버튼"}
           </p>
           {previewMerged > 0 && (
             <p className="text-sm text-muted-foreground">
@@ -856,7 +918,7 @@ export function ImwebOrdersView(props: OrdersViewProps) {
                     // Save first; the server re-reads saved contacts and re-judges targets.
                     await saveContacts({ data: { password: getSessionPassword() ?? "", contacts: dirtyContacts } });
                     await qc.invalidateQueries({ queryKey: ["imweb-orders"] });
-                    current = previewSelection
+                    current = previewKind === "fee" ? await loadFeePreview(previewSelection, previewIncludeSent) : previewSelection
                       ? await selectedPreview({ data: { password: getSessionPassword() ?? "", includeSent: previewIncludeSent, orderNos: previewSelection } })
                       : await props.onPreview(previewIncludeSent);
                     if (current.count !== displayCount) {
@@ -865,7 +927,18 @@ export function ImwebOrdersView(props: OrdersViewProps) {
                       return;
                     }
                   }
-                  if (previewSelection) {
+                  if (previewKind === "fee") {
+                    const result = await feeSend({
+                      data: {
+                        password: getSessionPassword() ?? "",
+                        includeSent: previewIncludeSent,
+                        version: current.version,
+                        ...(previewSelection ? { orderNos: previewSelection } : {}),
+                      },
+                    });
+                    await qc.invalidateQueries({ queryKey: ["imweb-orders"] });
+                    toast.info(`성공 ${result.sent}건 · 실패 ${result.failed}건`);
+                  } else if (previewSelection) {
                     const result = await selectedSend({
                       data: {
                         password: getSessionPassword() ?? "",
