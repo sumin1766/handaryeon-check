@@ -1,13 +1,17 @@
 {
   "expo": {
-    "name": "한다련 캠프 접수 페이지 만들기",
+    "name": "한다련 캠프 스태프",
     "slug": "p608546ab75764bedbc600d798bc1990a",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "scheme": "p608546ab75764bedbc600d798bc1990a",
-    "platforms": ["ios", "android", "web"],
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
     "ios": {
       "supportsTablet": false,
       "requireFullScreen": true,
@@ -24,7 +28,16 @@
       "expo-status-bar",
       "expo-web-browser",
       "expo-image",
-      "expo-font"
+      "expo-font",
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "참가 교회의 QR 코드를 읽어 현장 체크인을 처리하기 위해 카메라를 사용합니다.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ]
     ],
     "android": {
       "package": "app.app.m6knkp"
