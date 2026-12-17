@@ -24,6 +24,7 @@ class Query {
   select() { return this; }
   order() { return this; }
   eq(key: string, value: unknown) { this.filters.push((row) => row[key] === value); return this; }
+  is(key: string, value: unknown) { this.filters.push((row) => (row[key] ?? null) === value); return this; }
   in(key: string, values: unknown[]) { this.filters.push((row) => values.includes(row[key])); return this; }
   insert(values: Row | Row[]) { this.action = "insert"; this.values = values; return this; }
   update(values: Row) { this.action = "update"; this.values = values; return this; }

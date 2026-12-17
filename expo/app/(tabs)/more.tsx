@@ -1,4 +1,4 @@
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useEffect, useState } from "react";
 import { ScrollView, View } from "react-native";
@@ -13,16 +13,20 @@ import { readable } from "@/lib/layout";
 import { changeIntakeDefault, refreshSession, ROLE_LABELS, signOut, useReadySession } from "@/lib/session";
 import { useTabInsets } from "@/lib/use-tab-insets";
 
-// 아직 앱 전용 화면이 없는 관리 메뉴: 같은 데이터의 웹 관리 화면을 앱 안에서 연다.
+// 앱 안에서 바로 쓰는 관리 화면.
+const APP_MENUS: { title: string; detail: string; path: "/orders" | "/onsite-list" | "/lodgings" | "/places" | "/bath" }[] = [
+  { title: "홈페이지 신청", detail: "신청·납부 현황 조회", path: "/orders" },
+  { title: "현장접수 목록", detail: "현장 등록 교회와 납부 표시", path: "/onsite-list" },
+  { title: "숙소배치", detail: "미배정 인원을 방에 넣기", path: "/lodgings" },
+  { title: "장소배치", detail: "장소별 용도와 메모", path: "/places" },
+  { title: "목욕쿠폰", detail: "판매 기록과 납부 표시", path: "/bath" },
+];
+
+// 인쇄·대량 내보내기·발송·설정처럼 큰 화면이 맞는 일은 같은 데이터의 웹 관리 화면을 앱 안에서 연다.
 const WEB_MENUS: { title: string; path: string; adminOnly?: boolean }[] = [
+  { title: "홈페이지 동기화·안내 발송", path: "/homepage-orders" },
   { title: "사전접수 입력", path: "/pre-registration" },
-  { title: "홈페이지 신청 관리", path: "/homepage-orders" },
-  { title: "접수시트", path: "/intake-sheet" },
-  { title: "명단 수정", path: "/rosters" },
-  { title: "숙소배치", path: "/lodgings" },
-  { title: "장소배치", path: "/places" },
   { title: "이름표 출력", path: "/nametags" },
-  { title: "목욕쿠폰", path: "/bath-coupons" },
   { title: "영수증", path: "/receipt" },
   { title: "사전접수 폼", path: "/apply-form" },
   { title: "설정", path: "/settings", adminOnly: true },
@@ -31,6 +35,7 @@ const WEB_MENUS: { title: string; path: string; adminOnly?: boolean }[] = [
 export default function MoreScreen() {
   const insets = useTabInsets();
   const toast = useToast();
+  const router = useRouter();
   const session = useReadySession();
   const [appearance, setAppearance] = useState<Appearance>("system");
 
@@ -83,7 +88,22 @@ export default function MoreScreen() {
 
         {staff ? (
           <View className="mb-group">
-            <SectionTitle>관리 메뉴 (웹 화면으로 열림)</SectionTitle>
+            <SectionTitle>관리 메뉴</SectionTitle>
+            <Group>
+              {APP_MENUS.map((m, i) => (
+                <View key={m.path}>
+                  {i > 0 ? <Divider /> : null}
+                  <NavRow title={m.title} detail={m.detail} onPress={() => router.push(m.path)} />
+                </View>
+              ))}
+            </Group>
+            <Text className="pt-stack text-[13px] text-muted-foreground">접수시트의 도착 체크와 명단 수정은 명단 탭에서 교회를 눌러 합니다.</Text>
+          </View>
+        ) : null}
+
+        {staff ? (
+          <View className="mb-group">
+            <SectionTitle>웹 화면으로 열리는 메뉴</SectionTitle>
             {base ? (
               <Group>
                 {menus.map((m, i) => (

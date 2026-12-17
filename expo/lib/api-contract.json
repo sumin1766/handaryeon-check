@@ -3,6 +3,195 @@
   "unknownEnumValue": "__unknown__",
   "operations": [
     {
+      "name": "addBathCoupon",
+      "method": "POST",
+      "path": "/api/public/mobile-bath-coupons",
+      "file": "src/routes/api/public/mobile-bath-coupons.ts",
+      "public": false,
+      "input": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "qty": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999
+          }
+        },
+        "required": [
+          "name",
+          "qty"
+        ]
+      },
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "number"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "weekday": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paidTransfer": {
+            "type": "boolean"
+          },
+          "paidCash": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "qty",
+          "amount",
+          "weekday",
+          "paidTransfer",
+          "paidCash",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "assignLodging",
+      "method": "POST",
+      "path": "/api/public/mobile-lodgings",
+      "file": "src/routes/api/public/mobile-lodgings.ts",
+      "public": false,
+      "input": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "lodgingId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+          },
+          "churchId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+          },
+          "gender": {
+            "type": "string",
+            "enum": [
+              "M",
+              "F"
+            ]
+          }
+        },
+        "required": [
+          "lodgingId",
+          "churchId",
+          "gender"
+        ]
+      },
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "assigned": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "assigned"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "confirmPreRegistration",
+      "method": "POST",
+      "path": "/api/public/mobile-pre-registrations/$id",
+      "file": "src/routes/api/public/mobile-pre-registrations.$id.ts",
+      "public": false,
+      "input": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "link",
+              "new"
+            ]
+          },
+          "churchId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+          }
+        },
+        "required": [
+          "id",
+          "mode"
+        ]
+      },
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "churchId": {
+            "type": "string"
+          },
+          "peopleCount": {
+            "type": "number"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "notification": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "churchId",
+          "peopleCount",
+          "amount",
+          "notification"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "createOnsiteChurch",
       "method": "POST",
       "path": "/api/public/mobile-onsite",
@@ -93,6 +282,40 @@
         "required": [
           "churchId",
           "count"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "deleteBathCoupon",
+      "method": "DELETE",
+      "path": "/api/public/mobile-bath-coupons",
+      "file": "src/routes/api/public/mobile-bath-coupons.ts",
+      "public": false,
+      "input": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "deleted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "deleted"
         ],
         "additionalProperties": false
       }
@@ -259,6 +482,23 @@
                       "type": "null"
                     }
                   ]
+                },
+                "category": {
+                  "type": "string"
+                },
+                "lodgingType": {
+                  "type": "string",
+                  "enum": [
+                    "church",
+                    "external",
+                    "none"
+                  ]
+                },
+                "phone": {
+                  "type": "string"
+                },
+                "memo": {
+                  "type": "string"
                 }
               },
               "required": [
@@ -268,7 +508,11 @@
                 "ageGroup",
                 "lodging",
                 "lodgingName",
-                "note"
+                "note",
+                "category",
+                "lodgingType",
+                "phone",
+                "memo"
               ],
               "additionalProperties": false
             }
@@ -287,6 +531,75 @@
           "actualCount",
           "payment",
           "people"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "getConfirmCandidates",
+      "method": "GET",
+      "path": "/api/public/mobile-pre-registrations/$id",
+      "file": "src/routes/api/public/mobile-pre-registrations.$id.ts",
+      "public": false,
+      "input": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "denomination": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "peopleCount": {
+                  "type": "number"
+                },
+                "exact": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "denomination",
+                "peopleCount",
+                "exact"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "candidates"
         ],
         "additionalProperties": false
       }
@@ -481,6 +794,78 @@
       }
     },
     {
+      "name": "listBathCoupons",
+      "method": "GET",
+      "path": "/api/public/mobile-bath-coupons",
+      "file": "src/routes/api/public/mobile-bath-coupons.ts",
+      "public": false,
+      "input": null,
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "unitPrice": {
+            "type": "number"
+          },
+          "coupons": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "qty": {
+                  "type": "number"
+                },
+                "amount": {
+                  "type": "number"
+                },
+                "weekday": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "paidTransfer": {
+                  "type": "boolean"
+                },
+                "paidCash": {
+                  "type": "boolean"
+                },
+                "createdAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "qty",
+                "amount",
+                "weekday",
+                "paidTransfer",
+                "paidCash",
+                "createdAt"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "unitPrice",
+          "coupons"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "listChurches",
       "method": "GET",
       "path": "/api/public/mobile-churches",
@@ -597,6 +982,441 @@
       }
     },
     {
+      "name": "listHomepageOrders",
+      "method": "GET",
+      "path": "/api/public/mobile-homepage-orders",
+      "file": "src/routes/api/public/mobile-homepage-orders.ts",
+      "public": false,
+      "input": null,
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "syncedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "totals": {
+            "type": "object",
+            "properties": {
+              "lodging": {
+                "type": "object",
+                "properties": {
+                  "count": {
+                    "type": "number"
+                  },
+                  "people": {
+                    "type": "number"
+                  },
+                  "amount": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "count",
+                  "people",
+                  "amount"
+                ],
+                "additionalProperties": false
+              },
+              "nonlodging": {
+                "type": "object",
+                "properties": {
+                  "count": {
+                    "type": "number"
+                  },
+                  "people": {
+                    "type": "number"
+                  },
+                  "amount": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "count",
+                  "people",
+                  "amount"
+                ],
+                "additionalProperties": false
+              },
+              "cancelled": {
+                "type": "object",
+                "properties": {
+                  "count": {
+                    "type": "number"
+                  },
+                  "people": {
+                    "type": "number"
+                  },
+                  "amount": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "count",
+                  "people",
+                  "amount"
+                ],
+                "additionalProperties": false
+              },
+              "unpaid": {
+                "type": "object",
+                "properties": {
+                  "count": {
+                    "type": "number"
+                  },
+                  "people": {
+                    "type": "number"
+                  },
+                  "amount": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "count",
+                  "people",
+                  "amount"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "lodging",
+              "nonlodging",
+              "cancelled",
+              "unpaid"
+            ],
+            "additionalProperties": false
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "orderNo": {
+                  "type": "string"
+                },
+                "orderTime": {
+                  "type": "string"
+                },
+                "churchName": {
+                  "type": "string"
+                },
+                "managerName": {
+                  "type": "string"
+                },
+                "managerPhone": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "number"
+                },
+                "totalPrice": {
+                  "type": "number"
+                },
+                "payment": {
+                  "type": "string"
+                },
+                "group": {
+                  "type": "string",
+                  "enum": [
+                    "lodging",
+                    "nonlodging",
+                    "cancelled",
+                    "other"
+                  ]
+                },
+                "unpaid": {
+                  "type": "boolean"
+                },
+                "match": {
+                  "type": "string",
+                  "enum": [
+                    "linked",
+                    "missing",
+                    "review"
+                  ]
+                }
+              },
+              "required": [
+                "orderNo",
+                "orderTime",
+                "churchName",
+                "managerName",
+                "managerPhone",
+                "quantity",
+                "totalPrice",
+                "payment",
+                "group",
+                "unpaid",
+                "match"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "syncedAt",
+          "totals",
+          "orders"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "listLodgings",
+      "method": "GET",
+      "path": "/api/public/mobile-lodgings",
+      "file": "src/routes/api/public/mobile-lodgings.ts",
+      "public": false,
+      "input": null,
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "rooms": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "building": {
+                  "type": "string"
+                },
+                "floor": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "gender": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "capacity": {
+                  "type": "number"
+                },
+                "occupied": {
+                  "type": "number"
+                },
+                "churches": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "churchId": {
+                        "type": "string"
+                      },
+                      "churchName": {
+                        "type": "string"
+                      },
+                      "count": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "churchId",
+                      "churchName",
+                      "count"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "building",
+                "floor",
+                "gender",
+                "capacity",
+                "occupied",
+                "churches"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "unassigned": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "churchId": {
+                  "type": "string"
+                },
+                "churchName": {
+                  "type": "string"
+                },
+                "gender": {
+                  "type": "string",
+                  "enum": [
+                    "M",
+                    "F"
+                  ]
+                },
+                "count": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "churchId",
+                "churchName",
+                "gender",
+                "count"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "rooms",
+          "unassigned"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "listOnsiteChurches",
+      "method": "GET",
+      "path": "/api/public/mobile-onsite",
+      "file": "src/routes/api/public/mobile-onsite.ts",
+      "public": false,
+      "input": null,
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "churches": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "total": {
+                  "type": "number"
+                },
+                "lodging": {
+                  "type": "number"
+                },
+                "unassigned": {
+                  "type": "number"
+                },
+                "paidTransfer": {
+                  "type": "boolean"
+                },
+                "paidCash": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "createdAt",
+                "total",
+                "lodging",
+                "unassigned",
+                "paidTransfer",
+                "paidCash"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "churches"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "listPlaces",
+      "method": "GET",
+      "path": "/api/public/mobile-places",
+      "file": "src/routes/api/public/mobile-places.ts",
+      "public": false,
+      "input": null,
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "places": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "purpose": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "note": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "purpose",
+                "note"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "places"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "listPreRegistrations",
       "method": "GET",
       "path": "/api/public/mobile-pre-registrations",
@@ -668,6 +1488,9 @@
                 "cancelled": {
                   "type": "boolean"
                 },
+                "linked": {
+                  "type": "boolean"
+                },
                 "members": {
                   "type": "array",
                   "items": {
@@ -711,6 +1534,7 @@
                 "appliedAt",
                 "needsAdditionalPayment",
                 "cancelled",
+                "linked",
                 "members"
               ],
               "additionalProperties": false
@@ -915,6 +1739,174 @@
       }
     },
     {
+      "name": "saveChurchRoster",
+      "method": "POST",
+      "path": "/api/public/mobile-church-roster",
+      "file": "src/routes/api/public/mobile-church-roster.ts",
+      "public": false,
+      "input": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "churchId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+          },
+          "updates": {
+            "maxItems": 2000,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60
+                },
+                "phone": {
+                  "type": "string",
+                  "maxLength": 30
+                },
+                "category": {
+                  "type": "string",
+                  "enum": [
+                    "male_student",
+                    "male_adult",
+                    "female_student",
+                    "female_adult",
+                    "male_infant",
+                    "male_elementary",
+                    "female_infant",
+                    "female_elementary",
+                    "male_child",
+                    "female_child"
+                  ]
+                },
+                "lodgingType": {
+                  "type": "string",
+                  "enum": [
+                    "church",
+                    "external",
+                    "none"
+                  ]
+                },
+                "note": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+                }
+              },
+              "required": [
+                "name",
+                "phone",
+                "category",
+                "lodgingType",
+                "note",
+                "id"
+              ]
+            }
+          },
+          "removes": {
+            "maxItems": 2000,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+            }
+          },
+          "adds": {
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60
+                },
+                "phone": {
+                  "type": "string",
+                  "maxLength": 30
+                },
+                "category": {
+                  "type": "string",
+                  "enum": [
+                    "male_student",
+                    "male_adult",
+                    "female_student",
+                    "female_adult",
+                    "male_infant",
+                    "male_elementary",
+                    "female_infant",
+                    "female_elementary",
+                    "male_child",
+                    "female_child"
+                  ]
+                },
+                "lodgingType": {
+                  "type": "string",
+                  "enum": [
+                    "church",
+                    "external",
+                    "none"
+                  ]
+                },
+                "note": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "name",
+                "phone",
+                "category",
+                "lodgingType",
+                "note"
+              ]
+            }
+          }
+        },
+        "required": [
+          "churchId",
+          "updates",
+          "removes",
+          "adds"
+        ]
+      },
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "updated": {
+            "type": "number"
+          },
+          "removed": {
+            "type": "number"
+          },
+          "added": {
+            "type": "number"
+          },
+          "historyLogged": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "updated",
+          "removed",
+          "added",
+          "historyLogged"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "setChurchCheckin",
       "method": "PATCH",
       "path": "/api/public/mobile-churches/$id",
@@ -977,6 +1969,54 @@
       }
     },
     {
+      "name": "setChurchPayment",
+      "method": "PATCH",
+      "path": "/api/public/mobile-church-payment",
+      "file": "src/routes/api/public/mobile-church-payment.ts",
+      "public": false,
+      "input": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "churchId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+          },
+          "paidTransfer": {
+            "type": "boolean"
+          },
+          "paidCash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "churchId"
+        ]
+      },
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "number"
+          },
+          "paidTransfer": {
+            "type": "boolean"
+          },
+          "paidCash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "amount",
+          "paidTransfer",
+          "paidCash"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "setIntakeDefault",
       "method": "POST",
       "path": "/api/public/mobile-session",
@@ -1015,6 +2055,298 @@
         ],
         "additionalProperties": false
       }
+    },
+    {
+      "name": "setPreRegistrationPaid",
+      "method": "PATCH",
+      "path": "/api/public/mobile-pre-registration-paid",
+      "file": "src/routes/api/public/mobile-pre-registration-paid.ts",
+      "public": false,
+      "input": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+          },
+          "paid": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "paid"
+        ]
+      },
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "paid": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "paid"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "unassignLodging",
+      "method": "PATCH",
+      "path": "/api/public/mobile-lodgings",
+      "file": "src/routes/api/public/mobile-lodgings.ts",
+      "public": false,
+      "input": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "lodgingId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+          },
+          "churchId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+          }
+        },
+        "required": [
+          "lodgingId",
+          "churchId"
+        ]
+      },
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "released": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "released"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "updateBathCoupon",
+      "method": "PATCH",
+      "path": "/api/public/mobile-bath-coupons",
+      "file": "src/routes/api/public/mobile-bath-coupons.ts",
+      "public": false,
+      "input": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+          },
+          "paidTransfer": {
+            "type": "boolean"
+          },
+          "paidCash": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "number"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "weekday": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paidTransfer": {
+            "type": "boolean"
+          },
+          "paidCash": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "qty",
+          "amount",
+          "weekday",
+          "paidTransfer",
+          "paidCash",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "updatePlace",
+      "method": "PATCH",
+      "path": "/api/public/mobile-places",
+      "file": "src/routes/api/public/mobile-places.ts",
+      "public": false,
+      "input": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+          },
+          "purpose": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "id",
+          "purpose",
+          "note"
+        ]
+      },
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "purpose": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "purpose",
+          "note"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "updatePreRegistrationContact",
+      "method": "PATCH",
+      "path": "/api/public/mobile-pre-registrations/$id",
+      "file": "src/routes/api/public/mobile-pre-registrations.$id.ts",
+      "public": false,
+      "input": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+          },
+          "churchName": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "denomination": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "managerName": {
+            "type": "string",
+            "maxLength": 50
+          },
+          "managerPhone": {
+            "type": "string",
+            "maxLength": 30
+          }
+        },
+        "required": [
+          "id",
+          "churchName",
+          "denomination",
+          "managerName",
+          "managerPhone"
+        ]
+      },
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "changed": {
+            "type": "boolean"
+          },
+          "churchUpdated": {
+            "type": "boolean"
+          },
+          "churchNote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "changed",
+          "churchUpdated",
+          "churchNote"
+        ],
+        "additionalProperties": false
+      }
     }
   ],
   "sources": {
@@ -1022,16 +2354,33 @@
     "src/integrations/supabase/client.server.ts": "sha256:f3b4c85383ade973fa5f5cb21e913beda4ac0d7205c536c53bc58e7f831dc580",
     "src/lib/api-auth.server.ts": "sha256:d021271dc0a50f3a082f494753c2dd8256bb6a0cfd2b501dc6c5830a55d4ea14",
     "src/lib/api-route.ts": "sha256:329612f84a59df70d8ffd91640bb35d99fb8adaab52d1a785ce5b2f804d4ad9c",
-    "src/lib/mobile-api.server.ts": "sha256:23a57425d7718e4d4c507883714ea9336bfaa530ce192767755a224d625eb0a1",
+    "src/lib/change-diff.ts": "sha256:74a5c7bd9fadff067459c3a806f7c535f735d7b1538ac3f2e49e8da46190e66b",
+    "src/lib/imweb-orders.server.ts": "sha256:47bc10cf6d0d79333011473ee166c64e9ba22382106e834959745f8fbab7f50f",
+    "src/lib/imweb-orders.ts": "sha256:b3e08cc1150caac6af18182d8293724d31d7f8a12cc1cf0e1d94d7265caa9eda",
+    "src/lib/member-categories.ts": "sha256:d73e88681da3607804cf6140fe3c70a376056435d6cc3a38d78b64eb2b37c49f",
+    "src/lib/mobile-api.server.ts": "sha256:15e45047434c721b141cfeb7e2c63b37c1486fb822271a2e561e1e67d1299dd9",
+    "src/lib/phone-format.ts": "sha256:e29e3937139d592c3a414af4a1b47afbb1d351d3ca74893a71074d40f79e2a08",
     "src/lib/pre-registration-admin-list.server.ts": "sha256:89ecc7ac05e47dfb2f23a2e1029b164e185b189d6f69f2586edff16e524bf757",
+    "src/lib/pre-registration-basic-info.ts": "sha256:f44e58c6dd150f880680cfde52169e7a5469fe1707d1c990467c51597fb8942d",
+    "src/lib/pre-registration-confirm.server.ts": "sha256:eceda926d60a3432f43f9efa22479d320d596e09bde4f98016ccaa72f891b8f5",
     "src/lib/qr-checkin.server.ts": "sha256:aedcfffc8af2763825486d54800e60d15f378d6b396aa3c283b19322aa95c013",
+    "src/lib/registry-change-log.server.ts": "sha256:48e0ced34c764aac8d15e5b003d4f0adf00882ef7ac2327cde9166c32dec8af6",
+    "src/lib/roster-edit.ts": "sha256:eee2e819b43e357a8d3592ab811fbc4a35978f3bb9bfbc7093213f68f3fdde4c",
     "src/lib/supabase-auth-api.server.ts": "sha256:bdfcc6c71cd2e886a315148ebd30931eab35a0c8252c44b8fa1914a7c85fdc23",
+    "src/routes/api/public/mobile-bath-coupons.ts": "sha256:e2111402331ae7e92d3a879fab900b4afeccb223c81b97fd885e73b0de140c23",
     "src/routes/api/public/mobile-checkin.ts": "sha256:ee7a8b98f63e8d43834009e4fd651f04bf14b3cd0bc7a9813320a52ba4484640",
-    "src/routes/api/public/mobile-churches.$id.ts": "sha256:38b7444e370e2ddc916e508861b301a6332a58ce0bbf5fda55f1bad67f0ec96a",
+    "src/routes/api/public/mobile-church-payment.ts": "sha256:25795561c07aa453b4d85c466d0eaeb1d034940b3e3af60fba6e05fd146c0677",
+    "src/routes/api/public/mobile-church-roster.ts": "sha256:c2fc3d770b2a140631401b4881a5e635269b74974e83b739d4b0aa02c88bf58c",
+    "src/routes/api/public/mobile-churches.$id.ts": "sha256:85c3b1e65038c44fdcc920a6270b61211d99abd5a8560938f4c830f5e3402a8d",
     "src/routes/api/public/mobile-churches.ts": "sha256:765965df26a83ebe4e61d074eacc0a1518f9ad9896101cd7f1fc19e2bcc54846",
     "src/routes/api/public/mobile-dashboard.ts": "sha256:966534fa582b3dae4cf0806242e99440c573439138b4d34583b2e063fd8a1f9c",
-    "src/routes/api/public/mobile-onsite.ts": "sha256:d7fe9464f07eae7111691a3c11bbecb357c154c092d3b993df4e917dfca92d57",
-    "src/routes/api/public/mobile-pre-registrations.ts": "sha256:d3a17c66bc485e67f0e5b939e17c2ed239c3f6b5a48c159554a596d6592ad020",
+    "src/routes/api/public/mobile-homepage-orders.ts": "sha256:fe8c44a6426e31c0aa80faab23791386f0ab02ece1efe324ae5fb98378816bcd",
+    "src/routes/api/public/mobile-lodgings.ts": "sha256:9a8b4fa8820d6d52b2072c5da65996348dcde2651dbc7a09b8a26b48ad0cc4d9",
+    "src/routes/api/public/mobile-onsite.ts": "sha256:aab0554864a00e8e83682b88cd8bc40edb4025cc784549077ef32308556d86dc",
+    "src/routes/api/public/mobile-places.ts": "sha256:b1f1df2a90a1307db2640412a02fae5fb5fe2478ce65b215929ee17433eba6c8",
+    "src/routes/api/public/mobile-pre-registration-paid.ts": "sha256:19c28a00108704827fcaf3093b3e1c2cc6560edc3fd56caabcfdabc57a7c2123",
+    "src/routes/api/public/mobile-pre-registrations.$id.ts": "sha256:0d8b0936f9dec02c1d1cc072d12f1e3e3b0fe6cb254558cfbf2065adb31538c3",
+    "src/routes/api/public/mobile-pre-registrations.ts": "sha256:6de736c46cdb8b272e0e8b55977e105ad5189201a81a34a56b579894007a8095",
     "src/routes/api/public/mobile-session.ts": "sha256:2c25ec443b2541ba78eed36f05a940a5e4552fe4d74598ff12681c94f102452d",
     "src/routes/api/public/version.ts": "sha256:a0e9680baf0700f6716d068920d21c470034b70aa4461ab38f1d02f25bf5c49b"
   }

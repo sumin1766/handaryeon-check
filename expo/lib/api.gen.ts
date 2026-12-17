@@ -35,6 +35,52 @@ function _knownEnums(value: unknown, shape: EnumShape): unknown {
   return value;
 }
 
+export interface AddBathCouponInput {
+  name: string;
+  qty: number;
+}
+export interface AddBathCouponOutput {
+  id: string;
+  name: string;
+  qty: number;
+  amount: number;
+  weekday: string | null;
+  paidTransfer: boolean;
+  paidCash: boolean;
+  createdAt: string;
+}
+export function addBathCoupon(input: AddBathCouponInput): Promise<AddBathCouponOutput> {
+  return api.post<AddBathCouponOutput>(`/api/public/mobile-bath-coupons`, input);
+}
+
+export interface AssignLodgingInput {
+  lodgingId: string;
+  churchId: string;
+  gender: "M" | "F";
+}
+export interface AssignLodgingOutput {
+  assigned: number;
+}
+export function assignLodging(input: AssignLodgingInput): Promise<AssignLodgingOutput> {
+  return api.post<AssignLodgingOutput>(`/api/public/mobile-lodgings`, input);
+}
+
+export interface ConfirmPreRegistrationInput {
+  id: string;
+  mode: "link" | "new";
+  churchId?: string;
+}
+export interface ConfirmPreRegistrationOutput {
+  churchId: string;
+  peopleCount: number;
+  amount: number;
+  notification: string | null;
+}
+export function confirmPreRegistration(input: ConfirmPreRegistrationInput): Promise<ConfirmPreRegistrationOutput> {
+  const { id, ...rest } = input;
+  return api.post<ConfirmPreRegistrationOutput>(`/api/public/mobile-pre-registrations/${encodeURIComponent(String(id))}`, rest);
+}
+
 export interface CreateOnsiteChurchInput {
   churchName: string;
   contactName?: string;
@@ -56,6 +102,16 @@ export interface CreateOnsiteChurchOutput {
 }
 export function createOnsiteChurch(input: CreateOnsiteChurchInput): Promise<CreateOnsiteChurchOutput> {
   return api.post<CreateOnsiteChurchOutput>(`/api/public/mobile-onsite`, input);
+}
+
+export interface DeleteBathCouponInput {
+  id: string;
+}
+export interface DeleteBathCouponOutput {
+  deleted: boolean;
+}
+export function deleteBathCoupon(input: DeleteBathCouponInput): Promise<DeleteBathCouponOutput> {
+  return api.delete<DeleteBathCouponOutput>(`/api/public/mobile-bath-coupons` + "?input=" + encodeURIComponent(JSON.stringify(input)));
 }
 
 export interface GetChurchInput {
@@ -85,11 +141,32 @@ export interface GetChurchOutput {
     lodging: boolean;
     lodgingName: string | null;
     note: string | null;
+    category: string;
+    lodgingType: "church" | "external" | "none" | "__unknown__";
+    phone: string;
+    memo: string;
   }[];
 }
 export function getChurch(input: GetChurchInput): Promise<GetChurchOutput> {
   const { id, ...rest } = input;
-  return api.get<GetChurchOutput>(`/api/public/mobile-churches/${encodeURIComponent(String(id))}` + "?input=" + encodeURIComponent(JSON.stringify(rest)));
+  return api.get<GetChurchOutput>(`/api/public/mobile-churches/${encodeURIComponent(String(id))}` + "?input=" + encodeURIComponent(JSON.stringify(rest))).then((data) => _knownEnums(data, {"props":{"people":{"items":{"props":{"lodgingType":{"enum":["church","external","none"]}}}}}}) as GetChurchOutput);
+}
+
+export interface GetConfirmCandidatesInput {
+  id: string;
+}
+export interface GetConfirmCandidatesOutput {
+  candidates: {
+    id: string;
+    name: string;
+    denomination: string | null;
+    peopleCount: number;
+    exact: boolean;
+  }[];
+}
+export function getConfirmCandidates(input: GetConfirmCandidatesInput): Promise<GetConfirmCandidatesOutput> {
+  const { id, ...rest } = input;
+  return api.get<GetConfirmCandidatesOutput>(`/api/public/mobile-pre-registrations/${encodeURIComponent(String(id))}` + "?input=" + encodeURIComponent(JSON.stringify(rest)));
 }
 
 export interface GetDashboardOutput {
@@ -136,6 +213,23 @@ export function getSession(): Promise<GetSessionOutput> {
   return api.get<GetSessionOutput>(`/api/public/mobile-session`).then((data) => _knownEnums(data, {"props":{"role":{"enum":["admin","staff","user"]},"intakeDefault":{"enum":["pre","onsite"]}}}) as GetSessionOutput);
 }
 
+export interface ListBathCouponsOutput {
+  unitPrice: number;
+  coupons: {
+    id: string;
+    name: string;
+    qty: number;
+    amount: number;
+    weekday: string | null;
+    paidTransfer: boolean;
+    paidCash: boolean;
+    createdAt: string;
+  }[];
+}
+export function listBathCoupons(): Promise<ListBathCouponsOutput> {
+  return api.get<ListBathCouponsOutput>(`/api/public/mobile-bath-coupons`);
+}
+
 export interface ListChurchesOutput {
   churches: {
     id: string;
@@ -157,6 +251,102 @@ export function listChurches(): Promise<ListChurchesOutput> {
   return api.get<ListChurchesOutput>(`/api/public/mobile-churches`);
 }
 
+export interface ListHomepageOrdersOutput {
+  syncedAt: string | null;
+  totals: {
+    lodging: {
+      count: number;
+      people: number;
+      amount: number;
+    };
+    nonlodging: {
+      count: number;
+      people: number;
+      amount: number;
+    };
+    cancelled: {
+      count: number;
+      people: number;
+      amount: number;
+    };
+    unpaid: {
+      count: number;
+      people: number;
+      amount: number;
+    };
+  };
+  orders: {
+    orderNo: string;
+    orderTime: string;
+    churchName: string;
+    managerName: string;
+    managerPhone: string;
+    quantity: number;
+    totalPrice: number;
+    payment: string;
+    group: "lodging" | "nonlodging" | "cancelled" | "other" | "__unknown__";
+    unpaid: boolean;
+    match: "linked" | "missing" | "review" | "__unknown__";
+  }[];
+}
+export function listHomepageOrders(): Promise<ListHomepageOrdersOutput> {
+  return api.get<ListHomepageOrdersOutput>(`/api/public/mobile-homepage-orders`).then((data) => _knownEnums(data, {"props":{"orders":{"items":{"props":{"group":{"enum":["lodging","nonlodging","cancelled","other"]},"match":{"enum":["linked","missing","review"]}}}}}}) as ListHomepageOrdersOutput);
+}
+
+export interface ListLodgingsOutput {
+  rooms: {
+    id: string;
+    name: string;
+    building: string;
+    floor: string | null;
+    gender: string | null;
+    capacity: number;
+    occupied: number;
+    churches: {
+      churchId: string;
+      churchName: string;
+      count: number;
+    }[];
+  }[];
+  unassigned: {
+    churchId: string;
+    churchName: string;
+    gender: "M" | "F" | "__unknown__";
+    count: number;
+  }[];
+}
+export function listLodgings(): Promise<ListLodgingsOutput> {
+  return api.get<ListLodgingsOutput>(`/api/public/mobile-lodgings`).then((data) => _knownEnums(data, {"props":{"unassigned":{"items":{"props":{"gender":{"enum":["M","F"]}}}}}}) as ListLodgingsOutput);
+}
+
+export interface ListOnsiteChurchesOutput {
+  churches: {
+    id: string;
+    name: string;
+    createdAt: string;
+    total: number;
+    lodging: number;
+    unassigned: number;
+    paidTransfer: boolean;
+    paidCash: boolean;
+  }[];
+}
+export function listOnsiteChurches(): Promise<ListOnsiteChurchesOutput> {
+  return api.get<ListOnsiteChurchesOutput>(`/api/public/mobile-onsite`);
+}
+
+export interface ListPlacesOutput {
+  places: {
+    id: string;
+    name: string;
+    purpose: string | null;
+    note: string | null;
+  }[];
+}
+export function listPlaces(): Promise<ListPlacesOutput> {
+  return api.get<ListPlacesOutput>(`/api/public/mobile-places`);
+}
+
 export interface ListPreRegistrationsOutput {
   rows: {
     id: string;
@@ -173,6 +363,7 @@ export interface ListPreRegistrationsOutput {
     appliedAt: string | null;
     needsAdditionalPayment: boolean;
     cancelled: boolean;
+    linked: boolean;
     members: {
       id: string;
       name: string;
@@ -229,6 +420,64 @@ export function saveCheckin(input: SaveCheckinInput): Promise<SaveCheckinOutput>
   return api.put<SaveCheckinOutput>(`/api/public/mobile-checkin`, input);
 }
 
+export interface SaveChurchRosterInput {
+  churchId: string;
+  /**
+   * @maxItems 2000
+   */
+  updates: {
+    name: string;
+    phone: string;
+    category:
+      | "male_student"
+      | "male_adult"
+      | "female_student"
+      | "female_adult"
+      | "male_infant"
+      | "male_elementary"
+      | "female_infant"
+      | "female_elementary"
+      | "male_child"
+      | "female_child";
+    lodgingType: "church" | "external" | "none";
+    note: string;
+    id: string;
+  }[];
+  /**
+   * @maxItems 2000
+   */
+  removes: string[];
+  /**
+   * @maxItems 500
+   */
+  adds: {
+    name: string;
+    phone: string;
+    category:
+      | "male_student"
+      | "male_adult"
+      | "female_student"
+      | "female_adult"
+      | "male_infant"
+      | "male_elementary"
+      | "female_infant"
+      | "female_elementary"
+      | "male_child"
+      | "female_child";
+    lodgingType: "church" | "external" | "none";
+    note: string;
+  }[];
+}
+export interface SaveChurchRosterOutput {
+  updated: number;
+  removed: number;
+  added: number;
+  historyLogged: boolean;
+}
+export function saveChurchRoster(input: SaveChurchRosterInput): Promise<SaveChurchRosterOutput> {
+  return api.post<SaveChurchRosterOutput>(`/api/public/mobile-church-roster`, input);
+}
+
 export interface SetChurchCheckinInput {
   id: string;
   checkedIn: boolean;
@@ -243,6 +492,20 @@ export function setChurchCheckin(input: SetChurchCheckinInput): Promise<SetChurc
   return api.patch<SetChurchCheckinOutput>(`/api/public/mobile-churches/${encodeURIComponent(String(id))}`, rest);
 }
 
+export interface SetChurchPaymentInput {
+  churchId: string;
+  paidTransfer?: boolean;
+  paidCash?: boolean;
+}
+export interface SetChurchPaymentOutput {
+  amount: number;
+  paidTransfer: boolean;
+  paidCash: boolean;
+}
+export function setChurchPayment(input: SetChurchPaymentInput): Promise<SetChurchPaymentOutput> {
+  return api.patch<SetChurchPaymentOutput>(`/api/public/mobile-church-payment`, input);
+}
+
 export interface SetIntakeDefaultInput {
   value: "pre" | "onsite";
 }
@@ -251,4 +514,77 @@ export interface SetIntakeDefaultOutput {
 }
 export function setIntakeDefault(input: SetIntakeDefaultInput): Promise<SetIntakeDefaultOutput> {
   return api.post<SetIntakeDefaultOutput>(`/api/public/mobile-session`, input).then((data) => _knownEnums(data, {"props":{"intakeDefault":{"enum":["pre","onsite"]}}}) as SetIntakeDefaultOutput);
+}
+
+export interface SetPreRegistrationPaidInput {
+  id: string;
+  paid: boolean;
+}
+export interface SetPreRegistrationPaidOutput {
+  paid: boolean;
+}
+export function setPreRegistrationPaid(input: SetPreRegistrationPaidInput): Promise<SetPreRegistrationPaidOutput> {
+  return api.patch<SetPreRegistrationPaidOutput>(`/api/public/mobile-pre-registration-paid`, input);
+}
+
+export interface UnassignLodgingInput {
+  lodgingId: string;
+  churchId: string;
+}
+export interface UnassignLodgingOutput {
+  released: number;
+}
+export function unassignLodging(input: UnassignLodgingInput): Promise<UnassignLodgingOutput> {
+  return api.patch<UnassignLodgingOutput>(`/api/public/mobile-lodgings`, input);
+}
+
+export interface UpdateBathCouponInput {
+  id: string;
+  paidTransfer?: boolean;
+  paidCash?: boolean;
+}
+export interface UpdateBathCouponOutput {
+  id: string;
+  name: string;
+  qty: number;
+  amount: number;
+  weekday: string | null;
+  paidTransfer: boolean;
+  paidCash: boolean;
+  createdAt: string;
+}
+export function updateBathCoupon(input: UpdateBathCouponInput): Promise<UpdateBathCouponOutput> {
+  return api.patch<UpdateBathCouponOutput>(`/api/public/mobile-bath-coupons`, input);
+}
+
+export interface UpdatePlaceInput {
+  id: string;
+  purpose: string;
+  note: string;
+}
+export interface UpdatePlaceOutput {
+  id: string;
+  name: string;
+  purpose: string | null;
+  note: string | null;
+}
+export function updatePlace(input: UpdatePlaceInput): Promise<UpdatePlaceOutput> {
+  return api.patch<UpdatePlaceOutput>(`/api/public/mobile-places`, input);
+}
+
+export interface UpdatePreRegistrationContactInput {
+  id: string;
+  churchName: string;
+  denomination: string;
+  managerName: string;
+  managerPhone: string;
+}
+export interface UpdatePreRegistrationContactOutput {
+  changed: boolean;
+  churchUpdated: boolean;
+  churchNote: string | null;
+}
+export function updatePreRegistrationContact(input: UpdatePreRegistrationContactInput): Promise<UpdatePreRegistrationContactOutput> {
+  const { id, ...rest } = input;
+  return api.patch<UpdatePreRegistrationContactOutput>(`/api/public/mobile-pre-registrations/${encodeURIComponent(String(id))}`, rest);
 }

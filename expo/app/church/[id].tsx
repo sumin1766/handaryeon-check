@@ -1,15 +1,15 @@
-import { Stack, useLocalSearchParams } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Linking, RefreshControl, SectionList, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Badge, Divider, Group, InfoRow, LoadFailed, Notice, SectionTitle, SkeletonRows } from "@/components/app/parts";
-import { Stepper } from "@/components/native";
+import { Stepper, Toggle } from "@/components/native";
 import { Button } from "@/components/ui/Button";
 import { Text } from "@/components/ui/Text";
 import { useToast } from "@/components/ui/Toast";
-import { getChurch, setChurchCheckin, type GetChurchOutput } from "@/lib/api.gen";
+import { getChurch, setChurchCheckin, setChurchPayment, type GetChurchOutput } from "@/lib/api.gen";
+import { apiMessage } from "@/lib/api-message";
 import { dateTime, personGroupLabel, phone, won } from "@/lib/format";
 import { success } from "@/lib/haptics";
 import { isAuthError, signOut, useReadySession } from "@/lib/session";
@@ -36,6 +36,7 @@ export default function ChurchScreen() {
   const insets = useSafeAreaInsets();
   const colors = useThemeColors();
   const toast = useToast();
+  const router = useRouter();
   const session = useReadySession();
   const canEdit = session?.role === "admin" || session?.role === "staff";
   const { data, failed, loading, refreshing, reload, refresh, setData } = useApi(() => getChurch({ id }), id);
@@ -71,7 +72,24 @@ export default function ChurchScreen() {
   };
 
   const paid = !!data?.payment && (data.payment.paidCash || data.payment.paidTransfer);
-  const webRoster = session?.webUrl ? `${session.webUrl.replace(/\/$/, "")}/rosters` : null;
+  // 현장접수 교회의 납부 표시는 웹 현장접수처럼 모든 역할이 바꿀 수 있다.
+  const canPay = canEdit || data?.source === "onsite";
+  const unassigned = (data?.people ?? []).filter((p) => p.lodging && !p.lodgingName).length;
+
+  const pay = async (change: { paidTransfer?: boolean; paidCash?: boolean }) => {
+    if (!data) return;
+    const before = data.payment;
+    // Shown at once; the server's answer replaces it, and a failure puts the old value back.
+    setData((d) => ({ ...d, payment: { amount: d.payment?.amount ?? 0, paidTransfer: d.payment?.paidTransfer ?? false, paidCash: d.payment?.paidCash ?? false, ...change } }));
+    try {
+      const result = await setChurchPayment({ churchId: data.id, ...change });
+      setData((d) => ({ ...d, payment: result }));
+    } catch (error) {
+      setData((d) => ({ ...d, payment: before }));
+      if (isAuthError(error)) void signOut();
+      else toast.show({ message: apiMessage(error, "납부 표시를 저장하지 못했습니다. 다시 시도해 주세요.") });
+    }
+  };
 
   return (
     <>
@@ -141,9 +159,23 @@ export default function ChurchScreen() {
                     </Notice>
                   )}
                 </View>
-                {canEdit && webRoster ? (
-                  <Button variant="tinted" className="mt-item" onPress={() => void WebBrowser.openBrowserAsync(webRoster)}>
-                    웹에서 명단 수정
+                {canPay ? (
+                  <View className="pt-group">
+                    <SectionTitle>회비 납부 표시</SectionTitle>
+                    <Group className="px-inset py-stack">
+                      <Toggle label="계좌이체로 받음" value={data.payment?.paidTransfer ?? false} onChange={(v) => void pay({ paidTransfer: v })} />
+                      <Toggle label="현금으로 받음" value={data.payment?.paidCash ?? false} onChange={(v) => void pay({ paidCash: v })} />
+                    </Group>
+                  </View>
+                ) : null}
+                {unassigned > 0 ? (
+                  <Button variant="tinted" className="mt-item" onPress={() => router.push("/lodgings")}>
+                    {`숙소 배정하기 (미배정 ${unassigned}명)`}
+                  </Button>
+                ) : null}
+                {canEdit ? (
+                  <Button variant="tinted" className="mt-item" onPress={() => router.push({ pathname: "/roster-edit/[id]", params: { id: data.id } })}>
+                    명단 수정
                   </Button>
                 ) : null}
                 {data.people.length === 0 ? <Notice>등록된 참석자가 없습니다.</Notice> : null}

@@ -1,3 +1,4 @@
+import { useRouter } from "expo-router";
 import { type ReactElement, useMemo, useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 
@@ -20,13 +21,14 @@ const emptyNames = () => Object.fromEntries(ONSITE_GROUPS.map((g) => [g.key, ""]
 export function OnsiteForm({ header }: { header: ReactElement }) {
   const insets = useTabInsets();
   const toast = useToast();
+  const router = useRouter();
   const [church, setChurch] = useState("");
   const [contact, setContact] = useState("");
   const [phone, setPhone] = useState("");
   const [names, setNames] = useState(emptyNames);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const [done, setDone] = useState<{ church: string; count: number } | null>(null);
+  const [done, setDone] = useState<{ church: string; count: number; lodging: number } | null>(null);
 
   const parsed = useMemo(() => ONSITE_GROUPS.map((g) => ({ group: g, people: parseNames(names[g.key] ?? "") })), [names]);
   const total = parsed.reduce((sum, p) => sum + p.people.length, 0);
@@ -47,7 +49,7 @@ export function OnsiteForm({ header }: { header: ReactElement }) {
         ),
       });
       success();
-      setDone({ church: church.trim(), count: result.count });
+      setDone({ church: church.trim(), count: result.count, lodging });
       toast.show({ message: `${church.trim()} ${result.count}명 현장접수 완료` });
       setChurch("");
       setContact("");
@@ -88,7 +90,19 @@ export function OnsiteForm({ header }: { header: ReactElement }) {
       >
         <View style={readable} className="gap-item">
           {header}
-          {done ? <Notice>{`방금 ${done.church} ${done.count}명을 등록했습니다. 도착 처리까지 끝났고, 숙소 배정은 웹의 숙소배치에서 이어서 할 수 있습니다.`}</Notice> : null}
+          {done ? (
+            <View className="gap-item">
+              <Notice>{`방금 ${done.church} ${done.count}명을 등록했고 도착 처리까지 끝났습니다.`}</Notice>
+              {done.lodging > 0 ? (
+                <Button variant="tinted" onPress={() => router.push("/lodgings")}>
+                  {`숙박 ${done.lodging}명 숙소 배정하기`}
+                </Button>
+              ) : null}
+            </View>
+          ) : null}
+          <Button variant="ghost" onPress={() => router.push("/onsite-list")}>
+            현장접수 목록·납부 표시 보기
+          </Button>
 
           <SectionTitle>교회</SectionTitle>
           <Input value={church} onChangeText={setChurch} placeholder="교회명 (필수)" autoCorrect={false} accessibilityLabel="교회명" className="min-h-[52px] bg-card" />

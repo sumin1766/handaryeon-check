@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { RegionStatsTable, RegionStatsSummary } from "@/components/region-stats-table";
-import { MapPinned } from "lucide-react";
+import { MapPinned, Smartphone } from "lucide-react";
 import { useActiveSeason, useSeasons } from "@/lib/use-active-season";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -149,6 +149,11 @@ function SettingsContent({ isAdmin }: { isAdmin: boolean }) {
     "bath-price": (
       <SettingsCard icon={<Bath className="h-5 w-5" />} title="목욕쿠폰 단가" summary={<BathPriceSummary />}>
         <BathPriceSection />
+      </SettingsCard>
+    ),
+    "mobile-app": (
+      <SettingsCard icon={<Smartphone className="h-5 w-5" />} title="스태프 앱" summary={<MobileAppSummary />}>
+        <MobileAppSection />
       </SettingsCard>
     ),
     fee: (
@@ -555,6 +560,48 @@ function LodgingsSummary() {
       <div>활성 숙소 <b className="text-foreground">{active}</b> / {lodgings.length}</div>
       <div>총 정원 <b className="text-foreground">{cap}</b>명</div>
     </div>
+  );
+}
+
+// ----- 스태프 앱: 행사 기간 모드 (앱의 더보기 스위치와 같은 값) -----
+function useMobileIntakeDefault() {
+  const { season } = useActiveSeason();
+  const { data: settings } = useQuery({
+    queryKey: ["app_settings", season?.id],
+    enabled: !!season?.id,
+    queryFn: async () => {
+      const { data } = await sdb.from("app_settings").select("*").eq("season_id", season!.id).maybeSingle();
+      return data;
+    },
+  });
+  return { season, onsite: (settings as { mobile_intake_default?: string } | null | undefined)?.mobile_intake_default === "onsite" };
+}
+
+function MobileAppSummary() {
+  const { onsite } = useMobileIntakeDefault();
+  return <div>4번 탭 <b className="text-foreground">{onsite ? "현장접수 (행사 기간)" : "사전접수"}</b></div>;
+}
+
+function MobileAppSection() {
+  const qc = useQueryClient();
+  const { season, onsite } = useMobileIntakeDefault();
+  if (!season) return <div className="text-sm text-muted-foreground">시즌이 없습니다.</div>;
+  return (
+    <label className="flex items-center justify-between gap-4">
+      <span className="min-w-0">
+        <span className="block text-sm font-medium">행사 기간 모드</span>
+        <span className="block text-xs text-muted-foreground">켜면 스태프 앱의 4번 탭이 현장접수로 열리고 탭 이름도 현장접수로 바뀝니다. 앱을 다시 설치할 필요가 없습니다.</span>
+      </span>
+      <Switch
+        checked={onsite}
+        onCheckedChange={async (on) => {
+          const { error } = await sdb.from("app_settings").upsert({ season_id: season.id, mobile_intake_default: on ? "onsite" : "pre" } as never);
+          if (error) return void toast.error("설정을 바꾸지 못했습니다");
+          qc.invalidateQueries({ queryKey: ["app_settings"] });
+          toast.success(on ? "앱 4번 탭이 현장접수로 열립니다" : "앱 4번 탭이 사전접수로 열립니다");
+        }}
+      />
+    </label>
   );
 }
 

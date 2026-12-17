@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod/v4";
 
 import { apiError, apiGet, apiHandlers, apiPatch } from "@/lib/api-route";
+import { personToMember } from "@/lib/change-diff";
 import { adminDb, readAll, requireSeason, requireStaff, roleOf } from "@/lib/mobile-api.server";
 
 const Person = z.object({
@@ -12,6 +13,11 @@ const Person = z.object({
   lodging: z.boolean(),
   lodgingName: z.string().nullable(),
   note: z.string().nullable(),
+  // 명단 수정 화면용 (웹 명단 수정과 같은 풀이): 구분 · 숙박 형태 · 연락처 · 시스템 표시를 뺀 비고.
+  category: z.string(),
+  lodgingType: z.enum(["church", "external", "none"]),
+  phone: z.string(),
+  memo: z.string(),
 });
 const ChurchDetail = z.object({
   id: z.string(),
@@ -27,6 +33,12 @@ const ChurchDetail = z.object({
   payment: z.object({ amount: z.number(), paidTransfer: z.boolean(), paidCash: z.boolean() }).nullable(),
   people: z.array(Person),
 });
+
+function memberView(p: { gender: string; age_group: string; lodging: boolean; note: string | null }) {
+  const m = personToMember(p);
+  const lodgingType = m.lodging_type === "church" || m.lodging_type === "external" ? m.lodging_type : "none";
+  return { category: m.category, lodgingType: lodgingType as "church" | "external" | "none", phone: m.phone ?? "", memo: m.note ?? "" };
+}
 
 export const Route = createFileRoute("/api/public/mobile-churches/$id")({
   server: {
@@ -81,6 +93,7 @@ export const Route = createFileRoute("/api/public/mobile-churches/$id")({
               lodging: p.lodging,
               lodgingName: p.lodging_id ? lodgingNames.get(p.lodging_id) ?? null : null,
               note: p.note,
+              ...memberView(p),
             })),
           };
         },

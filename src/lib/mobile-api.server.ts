@@ -72,3 +72,19 @@ export async function readPeopleOfChurches<T>(db: Db, churchIds: string[], colum
   }
   return out;
 }
+
+/**
+ * 웹과 함께 쓰는 처리 본문은 안내 문구가 담긴 일반 Error 를 던진다.
+ * 그 문구를 앱 화면에 그대로 보여 줄 수 있게 409 응답으로 바꾼다 (DB 오류는 그대로 둔다).
+ */
+export async function friendly<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (e) {
+    if (e instanceof Error && e.constructor === Error && e.message) {
+      const status = (e as { status?: number }).status === 401 ? 403 : 409;
+      throw apiError(status, e.message);
+    }
+    throw e;
+  }
+}

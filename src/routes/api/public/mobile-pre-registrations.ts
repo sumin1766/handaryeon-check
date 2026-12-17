@@ -20,6 +20,8 @@ const PreRegistration = z.object({
   appliedAt: z.string().nullable(),
   needsAdditionalPayment: z.boolean(),
   cancelled: z.boolean(),
+  // 이미 운영 교회에 연결된 접수인지 (연결된 접수의 확정은 재확정).
+  linked: z.boolean(),
   members: z.array(Member),
 });
 
@@ -51,6 +53,7 @@ export const Route = createFileRoute("/api/public/mobile-pre-registrations")({
               appliedAt: r.applied_at,
               needsAdditionalPayment: r.needs_additional_payment,
               cancelled: !!r.cancelled_at || r.status === "homepage_cancelled",
+              linked: !!r.church_id,
               members: r.members.map((m) => ({ id: m.id, name: m.name, category: m.category, lodgingType: m.lodging_type })),
             })),
           };

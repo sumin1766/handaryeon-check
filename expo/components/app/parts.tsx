@@ -126,3 +126,25 @@ export function Notice({ children }: { children: string }) {
     </View>
   );
 }
+
+/** One choice out of a short set, as wrapping chips: the picked one is filled. */
+export function Chips<T extends string>({ options, value, onChange }: { options: { value: T; label: string }[]; value: T; onChange: (value: T) => void }) {
+  return (
+    <View className="flex-row flex-wrap gap-stack">
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <Pressable
+            key={o.value}
+            accessibilityRole="button"
+            accessibilityState={{ selected: on }}
+            onPress={() => onChange(o.value)}
+            className={cn("min-h-[44px] min-w-[44px] items-center justify-center rounded-control px-inset", on ? "bg-primary active:bg-primary/90" : "bg-secondary active:bg-muted")}
+          >
+            <Text className={cn("text-[15px]", on ? "font-semibold text-primary-foreground" : "text-foreground")}>{o.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}

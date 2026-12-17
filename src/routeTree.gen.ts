@@ -34,14 +34,22 @@ import { Route as Char91DotwellKnownChar93OauthProtectedResourceRouteImport } fr
 import { Route as ApplyTokenRouteImport } from './routes/apply_.$token'
 import { Route as ApplyLookupRouteImport } from './routes/apply_.lookup'
 import { Route as DotlovableOauthConsentRouteImport } from './routes/[.]lovable.oauth.consent'
+import { Route as ApiPublicMobileBathCouponsRouteImport } from './routes/api/public/mobile-bath-coupons'
 import { Route as ApiPublicMobileCheckinRouteImport } from './routes/api/public/mobile-checkin'
+import { Route as ApiPublicMobileChurchPaymentRouteImport } from './routes/api/public/mobile-church-payment'
+import { Route as ApiPublicMobileChurchRosterRouteImport } from './routes/api/public/mobile-church-roster'
 import { Route as ApiPublicMobileChurchesRouteImport } from './routes/api/public/mobile-churches'
 import { Route as ApiPublicMobileDashboardRouteImport } from './routes/api/public/mobile-dashboard'
+import { Route as ApiPublicMobileHomepageOrdersRouteImport } from './routes/api/public/mobile-homepage-orders'
+import { Route as ApiPublicMobileLodgingsRouteImport } from './routes/api/public/mobile-lodgings'
 import { Route as ApiPublicMobileOnsiteRouteImport } from './routes/api/public/mobile-onsite'
+import { Route as ApiPublicMobilePlacesRouteImport } from './routes/api/public/mobile-places'
+import { Route as ApiPublicMobilePreRegistrationPaidRouteImport } from './routes/api/public/mobile-pre-registration-paid'
 import { Route as ApiPublicMobilePreRegistrationsRouteImport } from './routes/api/public/mobile-pre-registrations'
 import { Route as ApiPublicMobileSessionRouteImport } from './routes/api/public/mobile-session'
 import { Route as ApiPublicVersionRouteImport } from './routes/api/public/version'
 import { Route as ApiPublicMobileChurchesIdRouteImport } from './routes/api/public/mobile-churches.$id'
+import { Route as ApiPublicMobilePreRegistrationsIdRouteImport } from './routes/api/public/mobile-pre-registrations.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -169,11 +177,29 @@ const DotlovableOauthConsentRoute = DotlovableOauthConsentRouteImport.update({
   path: '/.lovable/oauth/consent',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicMobileBathCouponsRoute =
+  ApiPublicMobileBathCouponsRouteImport.update({
+    id: '/api/public/mobile-bath-coupons',
+    path: '/api/public/mobile-bath-coupons',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicMobileCheckinRoute = ApiPublicMobileCheckinRouteImport.update({
   id: '/api/public/mobile-checkin',
   path: '/api/public/mobile-checkin',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicMobileChurchPaymentRoute =
+  ApiPublicMobileChurchPaymentRouteImport.update({
+    id: '/api/public/mobile-church-payment',
+    path: '/api/public/mobile-church-payment',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicMobileChurchRosterRoute =
+  ApiPublicMobileChurchRosterRouteImport.update({
+    id: '/api/public/mobile-church-roster',
+    path: '/api/public/mobile-church-roster',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicMobileChurchesRoute = ApiPublicMobileChurchesRouteImport.update({
   id: '/api/public/mobile-churches',
   path: '/api/public/mobile-churches',
@@ -185,11 +211,33 @@ const ApiPublicMobileDashboardRoute =
     path: '/api/public/mobile-dashboard',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicMobileHomepageOrdersRoute =
+  ApiPublicMobileHomepageOrdersRouteImport.update({
+    id: '/api/public/mobile-homepage-orders',
+    path: '/api/public/mobile-homepage-orders',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicMobileLodgingsRoute = ApiPublicMobileLodgingsRouteImport.update({
+  id: '/api/public/mobile-lodgings',
+  path: '/api/public/mobile-lodgings',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicMobileOnsiteRoute = ApiPublicMobileOnsiteRouteImport.update({
   id: '/api/public/mobile-onsite',
   path: '/api/public/mobile-onsite',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicMobilePlacesRoute = ApiPublicMobilePlacesRouteImport.update({
+  id: '/api/public/mobile-places',
+  path: '/api/public/mobile-places',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicMobilePreRegistrationPaidRoute =
+  ApiPublicMobilePreRegistrationPaidRouteImport.update({
+    id: '/api/public/mobile-pre-registration-paid',
+    path: '/api/public/mobile-pre-registration-paid',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicMobilePreRegistrationsRoute =
   ApiPublicMobilePreRegistrationsRouteImport.update({
     id: '/api/public/mobile-pre-registrations',
@@ -211,6 +259,12 @@ const ApiPublicMobileChurchesIdRoute =
     id: '/$id',
     path: '/$id',
     getParentRoute: () => ApiPublicMobileChurchesRoute,
+  } as any)
+const ApiPublicMobilePreRegistrationsIdRoute =
+  ApiPublicMobilePreRegistrationsIdRouteImport.update({
+    id: '/$id',
+    path: '/$id',
+    getParentRoute: () => ApiPublicMobilePreRegistrationsRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -239,14 +293,22 @@ export interface FileRoutesByFullPath {
   '/apply/$token': typeof ApplyTokenRoute
   '/apply/lookup': typeof ApplyLookupRoute
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
+  '/api/public/mobile-bath-coupons': typeof ApiPublicMobileBathCouponsRoute
   '/api/public/mobile-checkin': typeof ApiPublicMobileCheckinRoute
+  '/api/public/mobile-church-payment': typeof ApiPublicMobileChurchPaymentRoute
+  '/api/public/mobile-church-roster': typeof ApiPublicMobileChurchRosterRoute
   '/api/public/mobile-churches': typeof ApiPublicMobileChurchesRouteWithChildren
   '/api/public/mobile-dashboard': typeof ApiPublicMobileDashboardRoute
+  '/api/public/mobile-homepage-orders': typeof ApiPublicMobileHomepageOrdersRoute
+  '/api/public/mobile-lodgings': typeof ApiPublicMobileLodgingsRoute
   '/api/public/mobile-onsite': typeof ApiPublicMobileOnsiteRoute
-  '/api/public/mobile-pre-registrations': typeof ApiPublicMobilePreRegistrationsRoute
+  '/api/public/mobile-places': typeof ApiPublicMobilePlacesRoute
+  '/api/public/mobile-pre-registration-paid': typeof ApiPublicMobilePreRegistrationPaidRoute
+  '/api/public/mobile-pre-registrations': typeof ApiPublicMobilePreRegistrationsRouteWithChildren
   '/api/public/mobile-session': typeof ApiPublicMobileSessionRoute
   '/api/public/version': typeof ApiPublicVersionRoute
   '/api/public/mobile-churches/$id': typeof ApiPublicMobileChurchesIdRoute
+  '/api/public/mobile-pre-registrations/$id': typeof ApiPublicMobilePreRegistrationsIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -274,14 +336,22 @@ export interface FileRoutesByTo {
   '/apply/$token': typeof ApplyTokenRoute
   '/apply/lookup': typeof ApplyLookupRoute
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
+  '/api/public/mobile-bath-coupons': typeof ApiPublicMobileBathCouponsRoute
   '/api/public/mobile-checkin': typeof ApiPublicMobileCheckinRoute
+  '/api/public/mobile-church-payment': typeof ApiPublicMobileChurchPaymentRoute
+  '/api/public/mobile-church-roster': typeof ApiPublicMobileChurchRosterRoute
   '/api/public/mobile-churches': typeof ApiPublicMobileChurchesRouteWithChildren
   '/api/public/mobile-dashboard': typeof ApiPublicMobileDashboardRoute
+  '/api/public/mobile-homepage-orders': typeof ApiPublicMobileHomepageOrdersRoute
+  '/api/public/mobile-lodgings': typeof ApiPublicMobileLodgingsRoute
   '/api/public/mobile-onsite': typeof ApiPublicMobileOnsiteRoute
-  '/api/public/mobile-pre-registrations': typeof ApiPublicMobilePreRegistrationsRoute
+  '/api/public/mobile-places': typeof ApiPublicMobilePlacesRoute
+  '/api/public/mobile-pre-registration-paid': typeof ApiPublicMobilePreRegistrationPaidRoute
+  '/api/public/mobile-pre-registrations': typeof ApiPublicMobilePreRegistrationsRouteWithChildren
   '/api/public/mobile-session': typeof ApiPublicMobileSessionRoute
   '/api/public/version': typeof ApiPublicVersionRoute
   '/api/public/mobile-churches/$id': typeof ApiPublicMobileChurchesIdRoute
+  '/api/public/mobile-pre-registrations/$id': typeof ApiPublicMobilePreRegistrationsIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -310,14 +380,22 @@ export interface FileRoutesById {
   '/apply_/$token': typeof ApplyTokenRoute
   '/apply_/lookup': typeof ApplyLookupRoute
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
+  '/api/public/mobile-bath-coupons': typeof ApiPublicMobileBathCouponsRoute
   '/api/public/mobile-checkin': typeof ApiPublicMobileCheckinRoute
+  '/api/public/mobile-church-payment': typeof ApiPublicMobileChurchPaymentRoute
+  '/api/public/mobile-church-roster': typeof ApiPublicMobileChurchRosterRoute
   '/api/public/mobile-churches': typeof ApiPublicMobileChurchesRouteWithChildren
   '/api/public/mobile-dashboard': typeof ApiPublicMobileDashboardRoute
+  '/api/public/mobile-homepage-orders': typeof ApiPublicMobileHomepageOrdersRoute
+  '/api/public/mobile-lodgings': typeof ApiPublicMobileLodgingsRoute
   '/api/public/mobile-onsite': typeof ApiPublicMobileOnsiteRoute
-  '/api/public/mobile-pre-registrations': typeof ApiPublicMobilePreRegistrationsRoute
+  '/api/public/mobile-places': typeof ApiPublicMobilePlacesRoute
+  '/api/public/mobile-pre-registration-paid': typeof ApiPublicMobilePreRegistrationPaidRoute
+  '/api/public/mobile-pre-registrations': typeof ApiPublicMobilePreRegistrationsRouteWithChildren
   '/api/public/mobile-session': typeof ApiPublicMobileSessionRoute
   '/api/public/version': typeof ApiPublicVersionRoute
   '/api/public/mobile-churches/$id': typeof ApiPublicMobileChurchesIdRoute
+  '/api/public/mobile-pre-registrations/$id': typeof ApiPublicMobilePreRegistrationsIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -347,14 +425,22 @@ export interface FileRouteTypes {
     | '/apply/$token'
     | '/apply/lookup'
     | '/.lovable/oauth/consent'
+    | '/api/public/mobile-bath-coupons'
     | '/api/public/mobile-checkin'
+    | '/api/public/mobile-church-payment'
+    | '/api/public/mobile-church-roster'
     | '/api/public/mobile-churches'
     | '/api/public/mobile-dashboard'
+    | '/api/public/mobile-homepage-orders'
+    | '/api/public/mobile-lodgings'
     | '/api/public/mobile-onsite'
+    | '/api/public/mobile-places'
+    | '/api/public/mobile-pre-registration-paid'
     | '/api/public/mobile-pre-registrations'
     | '/api/public/mobile-session'
     | '/api/public/version'
     | '/api/public/mobile-churches/$id'
+    | '/api/public/mobile-pre-registrations/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -382,14 +468,22 @@ export interface FileRouteTypes {
     | '/apply/$token'
     | '/apply/lookup'
     | '/.lovable/oauth/consent'
+    | '/api/public/mobile-bath-coupons'
     | '/api/public/mobile-checkin'
+    | '/api/public/mobile-church-payment'
+    | '/api/public/mobile-church-roster'
     | '/api/public/mobile-churches'
     | '/api/public/mobile-dashboard'
+    | '/api/public/mobile-homepage-orders'
+    | '/api/public/mobile-lodgings'
     | '/api/public/mobile-onsite'
+    | '/api/public/mobile-places'
+    | '/api/public/mobile-pre-registration-paid'
     | '/api/public/mobile-pre-registrations'
     | '/api/public/mobile-session'
     | '/api/public/version'
     | '/api/public/mobile-churches/$id'
+    | '/api/public/mobile-pre-registrations/$id'
   id:
     | '__root__'
     | '/'
@@ -417,14 +511,22 @@ export interface FileRouteTypes {
     | '/apply_/$token'
     | '/apply_/lookup'
     | '/.lovable/oauth/consent'
+    | '/api/public/mobile-bath-coupons'
     | '/api/public/mobile-checkin'
+    | '/api/public/mobile-church-payment'
+    | '/api/public/mobile-church-roster'
     | '/api/public/mobile-churches'
     | '/api/public/mobile-dashboard'
+    | '/api/public/mobile-homepage-orders'
+    | '/api/public/mobile-lodgings'
     | '/api/public/mobile-onsite'
+    | '/api/public/mobile-places'
+    | '/api/public/mobile-pre-registration-paid'
     | '/api/public/mobile-pre-registrations'
     | '/api/public/mobile-session'
     | '/api/public/version'
     | '/api/public/mobile-churches/$id'
+    | '/api/public/mobile-pre-registrations/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -453,11 +555,18 @@ export interface RootRouteChildren {
   ApplyTokenRoute: typeof ApplyTokenRoute
   ApplyLookupRoute: typeof ApplyLookupRoute
   DotlovableOauthConsentRoute: typeof DotlovableOauthConsentRoute
+  ApiPublicMobileBathCouponsRoute: typeof ApiPublicMobileBathCouponsRoute
   ApiPublicMobileCheckinRoute: typeof ApiPublicMobileCheckinRoute
+  ApiPublicMobileChurchPaymentRoute: typeof ApiPublicMobileChurchPaymentRoute
+  ApiPublicMobileChurchRosterRoute: typeof ApiPublicMobileChurchRosterRoute
   ApiPublicMobileChurchesRoute: typeof ApiPublicMobileChurchesRouteWithChildren
   ApiPublicMobileDashboardRoute: typeof ApiPublicMobileDashboardRoute
+  ApiPublicMobileHomepageOrdersRoute: typeof ApiPublicMobileHomepageOrdersRoute
+  ApiPublicMobileLodgingsRoute: typeof ApiPublicMobileLodgingsRoute
   ApiPublicMobileOnsiteRoute: typeof ApiPublicMobileOnsiteRoute
-  ApiPublicMobilePreRegistrationsRoute: typeof ApiPublicMobilePreRegistrationsRoute
+  ApiPublicMobilePlacesRoute: typeof ApiPublicMobilePlacesRoute
+  ApiPublicMobilePreRegistrationPaidRoute: typeof ApiPublicMobilePreRegistrationPaidRoute
+  ApiPublicMobilePreRegistrationsRoute: typeof ApiPublicMobilePreRegistrationsRouteWithChildren
   ApiPublicMobileSessionRoute: typeof ApiPublicMobileSessionRoute
   ApiPublicVersionRoute: typeof ApiPublicVersionRoute
 }
@@ -639,11 +748,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DotlovableOauthConsentRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/mobile-bath-coupons': {
+      id: '/api/public/mobile-bath-coupons'
+      path: '/api/public/mobile-bath-coupons'
+      fullPath: '/api/public/mobile-bath-coupons'
+      preLoaderRoute: typeof ApiPublicMobileBathCouponsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/mobile-checkin': {
       id: '/api/public/mobile-checkin'
       path: '/api/public/mobile-checkin'
       fullPath: '/api/public/mobile-checkin'
       preLoaderRoute: typeof ApiPublicMobileCheckinRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/mobile-church-payment': {
+      id: '/api/public/mobile-church-payment'
+      path: '/api/public/mobile-church-payment'
+      fullPath: '/api/public/mobile-church-payment'
+      preLoaderRoute: typeof ApiPublicMobileChurchPaymentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/mobile-church-roster': {
+      id: '/api/public/mobile-church-roster'
+      path: '/api/public/mobile-church-roster'
+      fullPath: '/api/public/mobile-church-roster'
+      preLoaderRoute: typeof ApiPublicMobileChurchRosterRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/mobile-churches': {
@@ -660,11 +790,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicMobileDashboardRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/mobile-homepage-orders': {
+      id: '/api/public/mobile-homepage-orders'
+      path: '/api/public/mobile-homepage-orders'
+      fullPath: '/api/public/mobile-homepage-orders'
+      preLoaderRoute: typeof ApiPublicMobileHomepageOrdersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/mobile-lodgings': {
+      id: '/api/public/mobile-lodgings'
+      path: '/api/public/mobile-lodgings'
+      fullPath: '/api/public/mobile-lodgings'
+      preLoaderRoute: typeof ApiPublicMobileLodgingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/mobile-onsite': {
       id: '/api/public/mobile-onsite'
       path: '/api/public/mobile-onsite'
       fullPath: '/api/public/mobile-onsite'
       preLoaderRoute: typeof ApiPublicMobileOnsiteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/mobile-places': {
+      id: '/api/public/mobile-places'
+      path: '/api/public/mobile-places'
+      fullPath: '/api/public/mobile-places'
+      preLoaderRoute: typeof ApiPublicMobilePlacesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/mobile-pre-registration-paid': {
+      id: '/api/public/mobile-pre-registration-paid'
+      path: '/api/public/mobile-pre-registration-paid'
+      fullPath: '/api/public/mobile-pre-registration-paid'
+      preLoaderRoute: typeof ApiPublicMobilePreRegistrationPaidRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/mobile-pre-registrations': {
@@ -695,6 +853,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicMobileChurchesIdRouteImport
       parentRoute: typeof ApiPublicMobileChurchesRoute
     }
+    '/api/public/mobile-pre-registrations/$id': {
+      id: '/api/public/mobile-pre-registrations/$id'
+      path: '/$id'
+      fullPath: '/api/public/mobile-pre-registrations/$id'
+      preLoaderRoute: typeof ApiPublicMobilePreRegistrationsIdRouteImport
+      parentRoute: typeof ApiPublicMobilePreRegistrationsRoute
+    }
   }
 }
 
@@ -710,6 +875,21 @@ const ApiPublicMobileChurchesRouteChildren: ApiPublicMobileChurchesRouteChildren
 const ApiPublicMobileChurchesRouteWithChildren =
   ApiPublicMobileChurchesRoute._addFileChildren(
     ApiPublicMobileChurchesRouteChildren,
+  )
+
+interface ApiPublicMobilePreRegistrationsRouteChildren {
+  ApiPublicMobilePreRegistrationsIdRoute: typeof ApiPublicMobilePreRegistrationsIdRoute
+}
+
+const ApiPublicMobilePreRegistrationsRouteChildren: ApiPublicMobilePreRegistrationsRouteChildren =
+  {
+    ApiPublicMobilePreRegistrationsIdRoute:
+      ApiPublicMobilePreRegistrationsIdRoute,
+  }
+
+const ApiPublicMobilePreRegistrationsRouteWithChildren =
+  ApiPublicMobilePreRegistrationsRoute._addFileChildren(
+    ApiPublicMobilePreRegistrationsRouteChildren,
   )
 
 const rootRouteChildren: RootRouteChildren = {
@@ -739,11 +919,20 @@ const rootRouteChildren: RootRouteChildren = {
   ApplyTokenRoute: ApplyTokenRoute,
   ApplyLookupRoute: ApplyLookupRoute,
   DotlovableOauthConsentRoute: DotlovableOauthConsentRoute,
+  ApiPublicMobileBathCouponsRoute: ApiPublicMobileBathCouponsRoute,
   ApiPublicMobileCheckinRoute: ApiPublicMobileCheckinRoute,
+  ApiPublicMobileChurchPaymentRoute: ApiPublicMobileChurchPaymentRoute,
+  ApiPublicMobileChurchRosterRoute: ApiPublicMobileChurchRosterRoute,
   ApiPublicMobileChurchesRoute: ApiPublicMobileChurchesRouteWithChildren,
   ApiPublicMobileDashboardRoute: ApiPublicMobileDashboardRoute,
+  ApiPublicMobileHomepageOrdersRoute: ApiPublicMobileHomepageOrdersRoute,
+  ApiPublicMobileLodgingsRoute: ApiPublicMobileLodgingsRoute,
   ApiPublicMobileOnsiteRoute: ApiPublicMobileOnsiteRoute,
-  ApiPublicMobilePreRegistrationsRoute: ApiPublicMobilePreRegistrationsRoute,
+  ApiPublicMobilePlacesRoute: ApiPublicMobilePlacesRoute,
+  ApiPublicMobilePreRegistrationPaidRoute:
+    ApiPublicMobilePreRegistrationPaidRoute,
+  ApiPublicMobilePreRegistrationsRoute:
+    ApiPublicMobilePreRegistrationsRouteWithChildren,
   ApiPublicMobileSessionRoute: ApiPublicMobileSessionRoute,
   ApiPublicVersionRoute: ApiPublicVersionRoute,
 }

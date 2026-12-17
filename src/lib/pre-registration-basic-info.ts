@@ -42,9 +42,14 @@ export const BUSY_MESSAGE = "처리 중입니다. 잠시 후 다시 시도해 �
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = any;
 
-export async function runBasicInfoEdit(db: Db, input: BasicInfoInput): Promise<BasicInfoResult> {
-  const { data: role, error: roleErr } = await db.rpc("verify_password", { p: input.password });
-  if (roleErr) throw new Error("권한 확인에 실패했습니다.");
+/** verifiedRole: 모바일 API 처럼 호출 전에 이미 역할을 확인한 경우에만 넘긴다 (그때는 비밀번호 재확인을 건너뛴다). */
+export async function runBasicInfoEdit(db: Db, input: BasicInfoInput, verifiedRole?: "admin" | "staff"): Promise<BasicInfoResult> {
+  let role: unknown = verifiedRole;
+  if (!verifiedRole) {
+    const { data, error: roleErr } = await db.rpc("verify_password", { p: input.password });
+    if (roleErr) throw new Error("권한 확인에 실패했습니다.");
+    role = data;
+  }
   if (role !== "admin" && role !== "staff") throw Object.assign(new Error("접근 권한이 없습니다."), { status: 401 });
   const next = normalizeBasicInfo(input);
 

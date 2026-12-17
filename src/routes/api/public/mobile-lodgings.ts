@@ -1,0 +1,126 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { z } from "zod/v4";
+
+import { apiError, apiGet, apiHandlers, apiPatch, apiPost } from "@/lib/api-route";
+import { adminDb, readAll, readPeopleOfChurches, requireSeason, requireStaff, roleOf, type Db } from "@/lib/mobile-api.server";
+
+const Gender = z.enum(["M", "F"]);
+type P = { id: string; church_id: string; gender: string; lodging: boolean; lodging_id: string | null };
+
+async function seasonChurches(db: Db, seasonId: string) {
+  return readAll<{ id: string; name: string }>((from, to) =>
+    db.from("churches").select("id, name").eq("season_id", seasonId).order("id").range(from, to),
+  );
+}
+
+export const Route = createFileRoute("/api/public/mobile-lodgings")({
+  server: {
+    handlers: apiHandlers(
+      apiGet({
+        name: "listLodgings",
+        output: z.object({
+          rooms: z.array(z.object({
+            id: z.string(),
+            name: z.string(),
+            building: z.string(),
+            floor: z.string().nullable(),
+            gender: z.string().nullable(),
+            capacity: z.number(),
+            occupied: z.number(),
+            churches: z.array(z.object({ churchId: z.string(), churchName: z.string(), count: z.number() })),
+          })),
+          unassigned: z.array(z.object({ churchId: z.string(), churchName: z.string(), gender: Gender, count: z.number() })),
+        }),
+        handler: async ({ userId }) => {
+          roleOf(userId);
+          const db = await adminDb();
+          const season = await requireSeason(db);
+          const { data: lodgings, error } = await db.from("lodgings")
+            .select("id, name, building, floor, gender, capacity, sort_order")
+            .eq("season_id", season.id).eq("active", true).order("sort_order").order("id");
+          if (error) throw error;
+          const churches = await seasonChurches(db, season.id);
+          const names = new Map(churches.map((c) => [c.id, c.name]));
+          const people = (await readPeopleOfChurches<P>(db, churches.map((c) => c.id), "id, church_id, gender, lodging, lodging_id"))
+            .filter((p) => p.lodging || p.lodging_id);
+
+          const groups = new Map<string, { churchId: string; gender: "M" | "F"; count: number }>();
+          for (const p of people) {
+            if (p.lodging_id || !p.lodging) continue;
+            const gender = p.gender === "F" ? "F" : "M";
+            const key = `${p.church_id}:${gender}`;
+            const g = groups.get(key) ?? { churchId: p.church_id, gender, count: 0 };
+            g.count += 1;
+            groups.set(key, g);
+          }
+          return {
+            rooms: (lodgings ?? []).map((l) => {
+              const inside = people.filter((p) => p.lodging_id === l.id);
+              const byChurch = new Map<string, number>();
+              for (const p of inside) byChurch.set(p.church_id, (byChurch.get(p.church_id) ?? 0) + 1);
+              return {
+                id: l.id,
+                name: l.name,
+                building: l.building,
+                floor: l.floor,
+                gender: l.gender,
+                capacity: l.capacity,
+                occupied: inside.length,
+                churches: [...byChurch].map(([churchId, count]) => ({ churchId, churchName: names.get(churchId) ?? "", count })),
+              };
+            }),
+            unassigned: [...groups.values()]
+              .map((g) => ({ ...g, churchName: names.get(g.churchId) ?? "" }))
+              .sort((a, b) => a.churchName.localeCompare(b.churchName, "ko") || a.gender.localeCompare(b.gender)),
+          };
+        },
+      }),
+      apiPost({
+        name: "assignLodging",
+        input: z.object({ lodgingId: z.uuid(), churchId: z.uuid(), gender: Gender }),
+        output: z.object({ assigned: z.number() }),
+        handler: async ({ input, userId }) => {
+          // 현장접수 뒤 바로 배정할 수 있게 웹 현장접수처럼 모든 역할에 연다.
+          roleOf(userId);
+          const db = await adminDb();
+          const season = await requireSeason(db);
+          const [{ data: room, error }, { data: church, error: cErr }] = await Promise.all([
+            db.from("lodgings").select("id, gender").eq("id", input.lodgingId).eq("season_id", season.id).eq("active", true).maybeSingle(),
+            db.from("churches").select("id").eq("id", input.churchId).eq("season_id", season.id).maybeSingle(),
+          ]);
+          if (error) throw error;
+          if (cErr) throw cErr;
+          if (!room || !church) throw apiError(404, "숙소 또는 교회를 찾을 수 없습니다.");
+          if (room.gender && room.gender !== input.gender) throw apiError(409, "성별이 다른 숙소에는 배정할 수 없습니다.");
+          // 웹 숙소배치와 같은 저장: 이 교회의 미배정 숙박 인원(해당 성별)을 그 방으로.
+          const { data, error: uErr } = await db.from("people")
+            .update({ lodging_id: room.id, lodging: true })
+            .eq("church_id", church.id).eq("gender", input.gender).eq("lodging", true).is("lodging_id", null)
+            .select("id");
+          if (uErr) throw uErr;
+          return { assigned: data?.length ?? 0 };
+        },
+      }),
+      apiPatch({
+        name: "unassignLodging",
+        input: z.object({ lodgingId: z.uuid(), churchId: z.uuid() }),
+        output: z.object({ released: z.number() }),
+        handler: async ({ input, userId }) => {
+          requireStaff(userId);
+          const db = await adminDb();
+          const season = await requireSeason(db);
+          const { data: church, error } = await db.from("churches").select("id").eq("id", input.churchId).eq("season_id", season.id).maybeSingle();
+          if (error) throw error;
+          if (!church) throw apiError(404, "교회를 찾을 수 없습니다.");
+          // 웹 숙소배치의 "배치 해제"와 같이 방 배정만 비운다 (숙박 여부는 그대로).
+          const { data, error: uErr } = await db.from("people")
+            .update({ lodging_id: null })
+            .eq("church_id", church.id).eq("lodging_id", input.lodgingId)
+            .select("id");
+          if (uErr) throw uErr;
+          return { released: data?.length ?? 0 };
+        },
+      }),
+    ),
+  },
+});

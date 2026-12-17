@@ -15,6 +15,7 @@ export const DEFAULT_SETTINGS_CARD_ORDER: string[] = [
   "lodgings",
   "places",
   "bath-price",
+  "mobile-app",
   "fee",
   "receipt",
   "password",
