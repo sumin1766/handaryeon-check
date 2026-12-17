@@ -2,9 +2,11 @@
 - [x] Stage 1: Expo app scaffold, shared-password unlock (secure storage), role gate, 5 native tabs, brand theme, phone API under src/routes/api/public/mobile-*.
 - [x] Stage 2 (read + check-in): dashboard, church roster search/detail, QR/manual check-in, church check-in toggle (staff+).
 - [x] Stage 3 (partial): intake tab with pre-registration list/detail (read) and on-site church registration; More tab with season/role, appearance, logout, admin "행사 기간 모드" toggle (app_settings.mobile_intake_default, migration 0020), staff web-menu links.
-- [ ] Stage 2 remainder: native attendee edit (rename/category/lodging/add/remove) through the /rosters save path + recordRegistryEdit; payment marks on church detail.
-- [ ] Stage 3 remainder: native pre-registration confirm/reconfirm/basic-info edit/paid toggle (reuse locked server paths); on-site lodging assignment, per-person 세계로 quick add, on-site list/payment.
-- [ ] Stage 3 remainder: native screens for More menus now opened as web pages (homepage orders, intake sheet, lodgings, places, bath coupons, receipt); web settings card for the 행사 기간 모드 switch.
+- [x] Stage 2 remainder: native attendee edit (roster-edit screen → saveChurchRoster, same people writes + change log) and payment marks on church detail.
+- [x] Stage 3 remainder: native pre-registration confirm/reconfirm, contact edit, paid toggle (shared *.server.ts bodies); lodging assignment after on-site registration; on-site list.
+- [ ] On-site per-person 세계로 quick add (부서 선택 + 어른성도) in the app — not built yet.
+- [x] Stage 3 remainder: native More screens (homepage orders read-only, on-site list, lodgings, places, bath coupons) and web settings card "스태프 앱" for the 행사 기간 모드 switch. Receipt, name tags, pre-registration input/form, settings, homepage sync/sends and denomination edit stay on the web by design; intake sheet = roster tab.
+- [ ] Quick view checks still missing: lodging unassign, bath payment toggle/delete, web settings switch.
 - [ ] Stage 4: app icon/splash from the camp logo (needs the logo file), device check on iPhone/Android (camera QR scan, secure storage), store listing + privacy page, then store builds — blocked until the user publishes the web app with the mobile-* routes.
 - [ ] Verify with a real shared password on a device: sign-in, writes (check-in, on-site create, mode toggle) — blocked: no shared-password session in the sandbox; UI was checked in Quick view against mocked responses, GET operations against live data.
 
