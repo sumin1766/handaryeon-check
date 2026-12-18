@@ -3,7 +3,7 @@
     "name": "한다련 캠프 스태프",
     "slug": "p608546ab75764bedbc600d798bc1990a",
     "version": "1.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "scheme": "p608546ab75764bedbc600d798bc1990a",
@@ -13,8 +13,17 @@
       "web"
     ],
     "ios": {
-      "supportsTablet": false,
-      "requireFullScreen": true,
+      "supportsTablet": true,
+      "requireFullScreen": false,
+      "infoPlist": {
+        "UISupportedInterfaceOrientations": ["UIInterfaceOrientationPortrait"],
+        "UISupportedInterfaceOrientations~ipad": [
+          "UIInterfaceOrientationPortrait",
+          "UIInterfaceOrientationPortraitUpsideDown",
+          "UIInterfaceOrientationLandscapeLeft",
+          "UIInterfaceOrientationLandscapeRight"
+        ]
+      },
       "bundleIdentifier": "app.app.m6knkp"
     },
     "web": {

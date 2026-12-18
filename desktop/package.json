@@ -1,0 +1,29 @@
+{
+  "name": "handaryeon-staff",
+  "version": "1.0.0",
+  "description": "한다련 캠프 스태프 운영 앱",
+  "private": true,
+  "author": "한국다음세대훈련원",
+  "main": "main.cjs",
+  "scripts": {
+    "test": "node --test policy.test.cjs",
+    "mac": "bash mac-local.sh",
+    "win": "electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "space.handaryeoncamp.staff",
+    "productName": "한다련 캠프",
+    "artifactName": "Handaryeon-${version}-${os}-${arch}.${ext}",
+    "files": ["main.cjs", "policy.cjs"],
+    "icon": "../expo/assets/icon.png",
+    "mac": {
+      "category": "public.app-category.business",
+      "extendInfo": {"NSCameraUsageDescription":"QR 체크인을 위해 카메라를 사용합니다."}
+    },
+    "nsis": {"oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true}
+  }
+}

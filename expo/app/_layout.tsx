@@ -1,6 +1,10 @@
 // Gesture handler must load before navigation modules (Expo Router requirement).
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "../global.css";
+import * as Device from "expo-device";
+import * as Orientation from "expo-screen-orientation";
+import { TabletWebsite } from "@/components/app/TabletWebsite";
+import { usesWebsite } from "@/lib/tablet";
 import { applyAppearance, readAppearance } from "@/lib/appearance";
 import { Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -71,7 +75,22 @@ function AppStack() {
   );
 }
 
+const tablet = usesWebsite(
+  Platform.OS, Platform.OS === "ios" && Platform.isPad, Device.deviceType === Device.DeviceType.TABLET,
+);
+
 export default function RootLayout() {
+  useLayoutEffect(() => {
+    if (Platform.OS === "android" && !tablet) {
+      void Orientation.lockAsync(Orientation.OrientationLock.PORTRAIT_UP).catch(() => {});
+    }
+  }, []);
+  // The tablet uses the website's own authentication, routes and permission checks.
+  if (tablet) return <SafeAreaProvider><TabletWebsite /></SafeAreaProvider>;
+  return <PhoneLayout />;
+}
+
+function PhoneLayout() {
   const scheme = useAppColorScheme();
   const entranceReady = useEntranceReady();
 
