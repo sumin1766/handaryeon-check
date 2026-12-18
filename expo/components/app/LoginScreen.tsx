@@ -36,7 +36,7 @@ export function LoginScreen() {
         <View style={readable} className="gap-group">
           <View className="gap-stack">
             <Text className="text-[15px] font-semibold text-primary">STAFF</Text>
-            <Text accessibilityRole="header" className="text-[34px] font-bold leading-[41px] text-foreground">
+            <Text accessibilityRole="header" className="text-[34px] font-extrabold leading-[41px] text-foreground">
               한다련 캠프
             </Text>
           </View>
