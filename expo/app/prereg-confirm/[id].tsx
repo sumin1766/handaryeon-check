@@ -12,7 +12,6 @@ import { apiMessage } from "@/lib/api-message";
 import { won } from "@/lib/format";
 import { success } from "@/lib/haptics";
 import { readable } from "@/lib/layout";
-import { rememberPreRegs } from "@/lib/prereg-cache";
 import { isAuthError, signOut } from "@/lib/session";
 import { useThemeColors } from "@/lib/theme";
 import { useApi } from "@/lib/use-api";
@@ -28,7 +27,6 @@ export default function PreRegConfirmScreen() {
   const toast = useToast();
   const { data, failed, loading, reload } = useApi(async () => {
     const [list, found] = await Promise.all([listPreRegistrations(), getConfirmCandidates({ id })]);
-    rememberPreRegs(list.rows);
     return { reg: list.rows.find((r) => r.id === id) ?? null, candidates: found.candidates };
   }, id);
   const [picked, setPicked] = useState<string | null>(null);

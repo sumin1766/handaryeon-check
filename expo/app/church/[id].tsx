@@ -76,8 +76,10 @@ export default function ChurchScreen() {
   const canPay = canEdit || data?.source === "onsite";
   const unassigned = (data?.people ?? []).filter((p) => p.lodging && !p.lodgingName).length;
 
+  const [paying, setPaying] = useState(false);
   const pay = async (change: { paidTransfer?: boolean; paidCash?: boolean }) => {
-    if (!data) return;
+    if (!data || paying || !canPay) return;
+    setPaying(true);
     const before = data.payment;
     // Shown at once; the server's answer replaces it, and a failure puts the old value back.
     setData((d) => ({ ...d, payment: { amount: d.payment?.amount ?? 0, paidTransfer: d.payment?.paidTransfer ?? false, paidCash: d.payment?.paidCash ?? false, ...change } }));
@@ -88,6 +90,8 @@ export default function ChurchScreen() {
       setData((d) => ({ ...d, payment: before }));
       if (isAuthError(error)) void signOut();
       else toast.show({ message: apiMessage(error, "납부 표시를 저장하지 못했습니다. 다시 시도해 주세요.") });
+    } finally {
+      setPaying(false);
     }
   };
 
@@ -163,8 +167,8 @@ export default function ChurchScreen() {
                   <View className="pt-group">
                     <SectionTitle>회비 납부 표시</SectionTitle>
                     <Group className="px-inset py-stack">
-                      <Toggle label="계좌이체로 받음" value={data.payment?.paidTransfer ?? false} onChange={(v) => void pay({ paidTransfer: v })} />
-                      <Toggle label="현금으로 받음" value={data.payment?.paidCash ?? false} onChange={(v) => void pay({ paidCash: v })} />
+                      <Toggle disabled={paying} label="계좌이체로 받음" value={data.payment?.paidTransfer ?? false} onChange={(v) => void pay({ paidTransfer: v })} />
+                      <Toggle disabled={paying} label="현금으로 받음" value={data.payment?.paidCash ?? false} onChange={(v) => void pay({ paidCash: v })} />
                     </Group>
                   </View>
                 ) : null}

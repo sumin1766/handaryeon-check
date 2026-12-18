@@ -57,6 +57,8 @@ export default function BathScreen() {
   };
 
   const mark = async (coupon: Coupon, change: { paidTransfer?: boolean; paidCash?: boolean }) => {
+    if (saving) return;
+    setSaving(true);
     const swap = (next: Coupon) => setData((d) => ({ ...d, coupons: d.coupons.map((c) => (c.id === next.id ? next : c)) }));
     swap({ ...coupon, ...change });
     try {
@@ -64,17 +66,23 @@ export default function BathScreen() {
     } catch (error) {
       swap(coupon);
       fail(error, "납부 표시를 저장하지 못했습니다. 다시 시도해 주세요.");
+    } finally {
+      setSaving(false);
     }
   };
 
   const remove = async (coupon: Coupon) => {
+    if (saving) return;
+    setSaving(true);
     setAskDelete(null);
     try {
-      await deleteBathCoupon({ id: coupon.id });
+      const result = await deleteBathCoupon({ id: coupon.id });
       setData((d) => ({ ...d, coupons: d.coupons.filter((c) => c.id !== coupon.id) }));
-      toast.show({ message: `${coupon.name} 기록을 삭제했습니다` });
+      toast.show({ message: result.deleted ? `${coupon.name} 기록을 삭제했습니다` : "이미 삭제된 기록입니다" });
     } catch (error) {
       fail(error, "삭제하지 못했습니다. 다시 시도해 주세요.");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -85,8 +93,8 @@ export default function BathScreen() {
         {item.weekday ? <Badge>{`${item.weekday}요일`}</Badge> : null}
         <Text className="text-[17px] font-semibold text-foreground">{`${item.qty}매 · ${won(item.amount)}`}</Text>
       </View>
-      <Toggle label="계좌이체로 받음" value={item.paidTransfer} onChange={(v) => void mark(item, { paidTransfer: v })} />
-      <Toggle label="현금으로 받음" value={item.paidCash} onChange={(v) => void mark(item, { paidCash: v })} />
+      <Toggle disabled={saving} label="계좌이체로 받음" value={item.paidTransfer} onChange={(v) => void mark(item, { paidTransfer: v })} />
+      <Toggle disabled={saving} label="현금으로 받음" value={item.paidCash} onChange={(v) => void mark(item, { paidCash: v })} />
       {askDelete === item.id ? (
         <View className="flex-row gap-item">
           <Button variant="tinted" className="flex-1" onPress={() => setAskDelete(null)}>
@@ -97,7 +105,7 @@ export default function BathScreen() {
           </Button>
         </View>
       ) : (
-        <Button variant="ghost" onPress={() => setAskDelete(item.id)}>
+        <Button variant="ghost" disabled={saving} onPress={() => setAskDelete(item.id)}>
           기록 삭제
         </Button>
       )}

@@ -13,7 +13,6 @@ import { apiMessage } from "@/lib/api-message";
 import { phone as formatPhone } from "@/lib/format";
 import { success } from "@/lib/haptics";
 import { readable } from "@/lib/layout";
-import { recallPreReg, rememberPreRegs } from "@/lib/prereg-cache";
 import { isAuthError, signOut } from "@/lib/session";
 import { useApi } from "@/lib/use-api";
 
@@ -22,12 +21,8 @@ export default function PreRegEditScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const toast = useToast();
-  const { data, failed, loading, reload } = useApi(async () => {
-    const result = await listPreRegistrations();
-    rememberPreRegs(result.rows);
-    return result;
-  }, id);
-  const reg = data?.rows.find((r) => r.id === id) ?? recallPreReg(id);
+  const { data, failed, loading, reload } = useApi(listPreRegistrations, id);
+  const reg = data?.rows.find((r) => r.id === id);
   const [form, setForm] = useState<{ church: string; manager: string; phone: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);

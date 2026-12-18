@@ -4,10 +4,10 @@
 - [x] Stage 3 (partial): intake tab with pre-registration list/detail (read) and on-site church registration; More tab with season/role, appearance, logout, admin "행사 기간 모드" toggle (app_settings.mobile_intake_default, migration 0020), staff web-menu links.
 - [x] Stage 2 remainder: native attendee edit (roster-edit screen → saveChurchRoster, same people writes + change log) and payment marks on church detail.
 - [x] Stage 3 remainder: native pre-registration confirm/reconfirm, contact edit, paid toggle (shared *.server.ts bodies); lodging assignment after on-site registration; on-site list.
-- [ ] On-site per-person 세계로 quick add (부서 선택 + 어른성도) in the app — not built yet.
+- [x] On-site per-person 세계로 quick add (부서 선택 + 어른성도) with season and role checks.
 - [x] Stage 3 remainder: native More screens (homepage orders read-only, on-site list, lodgings, places, bath coupons) and web settings card "스태프 앱" for the 행사 기간 모드 switch. Receipt, name tags, pre-registration input/form, settings, homepage sync/sends and denomination edit stay on the web by design; intake sheet = roster tab.
-- [ ] Quick view checks still missing: lodging unassign, bath payment toggle/delete, web settings switch.
-- [ ] Stage 4: app icon/splash from the camp logo (needs the logo file), device check on iPhone/Android (camera QR scan, secure storage), store listing + privacy page, then store builds — blocked until the user publishes the web app with the mobile-* routes.
+- [ ] Device/UI checks pending after mocked API tests: lodging unassign, bath payment toggle/delete, web settings switch.
+- [ ] Stage 4: verify existing app icon and splash, device check on iPhone/Android (camera QR scan, secure storage), store listing + privacy page, then store builds — blocked until the user publishes the web app with the mobile-* routes.
 - [ ] Verify with a real shared password on a device: sign-in, writes (check-in, on-site create, mode toggle) — blocked: no shared-password session in the sandbox; UI was checked in Quick view against mocked responses, GET operations against live data.
 
 # Approved OCR/parser authentication only (no publishing)

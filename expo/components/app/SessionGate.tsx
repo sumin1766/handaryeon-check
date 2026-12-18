@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect } from "react";
+import { Fragment, type ReactNode, useEffect } from "react";
 import { AppState, View } from "react-native";
 
 import { Button } from "@/components/ui/Button";
@@ -23,7 +23,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
     return () => sub.remove();
   }, []);
 
-  if (session.status === "ready") return <>{children}</>;
+  if (session.status === "ready") return <Fragment key={session.role + ":" + session.season?.id}>{children}</Fragment>;
   if (session.status === "locked") return <LoginScreen />;
   return (
     <View className="flex-1 items-center justify-center gap-item bg-background p-margin">

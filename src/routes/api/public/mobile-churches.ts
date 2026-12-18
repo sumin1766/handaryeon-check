@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod/v4";
 
-import { apiGet, apiHandlers } from "@/lib/api-route";
+import { apiGet, apiPost, apiHandlers } from "@/lib/api-route";
 import { activeSeason, adminDb, readAll, readPeopleOfChurches, roleOf } from "@/lib/mobile-api.server";
 
 const ChurchRow = z.object({
@@ -23,6 +23,32 @@ const ChurchRow = z.object({
 export const Route = createFileRoute("/api/public/mobile-churches")({
   server: {
     handlers: apiHandlers(
+      apiPost({
+        name: "searchAttendees",
+        input: z.object({ query: z.string().trim().min(2).max(60) }),
+        output: z.object({ churchIds: z.array(z.string()) }),
+        handler: async ({ userId, input }) => {
+          roleOf(userId);
+          const db = await adminDb();
+          const season = await activeSeason(db);
+          if (!season) return { churchIds: [] };
+          // Use a POST body to keep participant names out of URLs and return only matching groups.
+          const churches = await readAll<{ id: string }>((from, to) =>
+            db.from("churches").select("id").eq("season_id", season.id).order("id").range(from, to),
+          );
+          const ids = new Set<string>();
+          const pattern = "%" + input.query.replace(/[\\%_]/g, "\\$&") + "%";
+          for (let i = 0; i < churches.length; i += 100) {
+            const chunk = churches.slice(i, i + 100).map(c => c.id);
+            const rows = await readAll<{ church_id: string }>((from, to) =>
+              db.from("people").select("church_id").in("church_id", chunk).ilike("name", pattern)
+                .order("id").range(from, to),
+            );
+            for (const row of rows) ids.add(row.church_id);
+          }
+          return { churchIds: [...ids] };
+        },
+      }),
       apiGet({
         name: "listChurches",
         output: z.object({ churches: z.array(ChurchRow) }),

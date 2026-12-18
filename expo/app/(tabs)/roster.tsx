@@ -1,12 +1,13 @@
-import { router } from "expo-router";
-import { useMemo, useState } from "react";
+import { isAuthError, signOut } from "@/lib/session";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useMemo, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, View } from "react-native";
 
 import { Badge, LoadFailed, ScreenTitle, SkeletonRows } from "@/components/app/parts";
 import { SegmentedControl } from "@/components/native";
 import { Input } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
-import { listChurches, type ListChurchesOutput } from "@/lib/api.gen";
+import { searchAttendees, listChurches, type ListChurchesOutput } from "@/lib/api.gen";
 import { matches } from "@/lib/format";
 import { useThemeColors } from "@/lib/theme";
 import { useApi } from "@/lib/use-api";
@@ -44,15 +45,33 @@ export default function RosterScreen() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
 
+  const term = query.trim();
+  const [result, setResult] = useState<{ term: string; ids?: Set<string> }>();
+  useFocusEffect(useCallback(() => {
+    setResult(undefined);
+    if (term.length < 2 || term.length > 60 || !data) return;
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const { churchIds } = await searchAttendees({ query: term });
+        if (active) setResult({ term, ids: new Set(churchIds) });
+      } catch (error) {
+        if (!active) return;
+        if (isAuthError(error)) return void signOut();
+        setResult({ term });
+      }
+    }, 450);
+    return () => { active = false; clearTimeout(timer); };
+  }, [term, data]));
   const churches = data?.churches ?? [];
   const shown = useMemo(
     () =>
       churches.filter(
         (c) =>
           (filter === "all" || (filter === "arrived") === c.isCheckedIn) &&
-          matches(query, c.name, c.denomination, c.contactName, c.phone),
+          (matches(query, c.name, c.denomination, c.contactName, c.phone) || (result?.term === term && result.ids?.has(c.id))),
       ),
-    [churches, filter, query],
+    [churches, filter, query, term, result],
   );
   const arrived = churches.filter((c) => c.isCheckedIn).length;
 
@@ -73,13 +92,16 @@ export default function RosterScreen() {
             <Input
               value={query}
               onChangeText={setQuery}
-              placeholder="교회, 교단, 담당자 검색"
+              placeholder="교회, 교단, 담당자, 참가자 검색"
               autoCorrect={false}
               clearButtonMode="while-editing"
               returnKeyType="search"
               accessibilityLabel="교회 검색"
               className="bg-card"
             />
+            {term.length >= 2 && term.length <= 60 && !result?.ids && (
+              <Text className="text-muted-foreground">{result ? "참가자 검색 실패 · 아래로 당겨 다시 시도하세요." : "참가자 검색 중…"}</Text>
+            )}
             <SegmentedControl<Filter>
               options={[
                 { label: "전체", value: "all" },

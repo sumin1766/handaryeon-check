@@ -5,16 +5,16 @@ import { FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, Vi
 import { SegmentedControl } from "@/components/native";
 import { Input } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
-import { listPreRegistrations } from "@/lib/api.gen";
+import { listPreRegistrations, type ListPreRegistrationsOutput } from "@/lib/api.gen";
 import { matches, statusLabel, won } from "@/lib/format";
-import { type PreReg, rememberPreRegs } from "@/lib/prereg-cache";
 import { useThemeColors } from "@/lib/theme";
 import { useApi } from "@/lib/use-api";
 import { useTabInsets } from "@/lib/use-tab-insets";
 
 import { Badge, LoadFailed, SkeletonRows } from "./parts";
 
-type Filter = "all" | "review" | "applied" | "unpaid";
+type PreReg = ListPreRegistrationsOutput["rows"][number];
+type Filter = "all" | "submitted" | "needs_review" | "applied" | "unpaid";
 
 function statusTone(r: PreReg): "good" | "warn" | "neutral" {
   if (r.cancelled) return "neutral";
@@ -46,23 +46,19 @@ function Row({ reg }: { reg: PreReg }) {
 }
 
 /** 사전접수 목록: 검색과 상태별 보기. 수정은 접수담당자 이상이 상세 화면에서 웹 관리로 이어서 한다. */
-export function PreRegList({ header }: { header: ReactElement }) {
+export function PreRegList({ header, initial }: { header: ReactElement; initial: Filter }) {
   const insets = useTabInsets();
   const colors = useThemeColors();
-  const { data, failed, loading, refreshing, reload, refresh } = useApi(async () => {
-    const result = await listPreRegistrations();
-    rememberPreRegs(result.rows);
-    return result;
-  });
+  const { data, failed, loading, refreshing, reload, refresh } = useApi(listPreRegistrations);
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filter, setFilter] = useState<Filter>(initial);
 
   const rows = data?.rows ?? [];
   const shown = useMemo(
     () =>
       rows.filter((r) => {
         if (!matches(query, r.churchName, r.denomination, r.managerName, r.managerPhone)) return false;
-        if (filter === "review") return !r.cancelled && r.status !== "applied";
+        if (filter === "submitted" || filter === "needs_review") return !r.cancelled && r.status === filter;
         if (filter === "applied") return !r.cancelled && r.status === "applied";
         if (filter === "unpaid") return !r.cancelled && !r.paid;
         return true;
@@ -97,7 +93,8 @@ export function PreRegList({ header }: { header: ReactElement }) {
             <SegmentedControl<Filter>
               options={[
                 { label: "전체", value: "all" },
-                { label: "검토", value: "review" },
+                { label: "대기", value: "submitted" },
+                { label: "재검토", value: "needs_review" },
                 { label: "확정", value: "applied" },
                 { label: "미납", value: "unpaid" },
               ]}

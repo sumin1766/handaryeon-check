@@ -95,6 +95,9 @@ export interface CreateOnsiteChurchInput {
     ageGroup: "student" | "adult";
     lodging: boolean;
   }[];
+  seasonId?: string;
+  quick?: "department" | "adult";
+  departmentId?: string;
 }
 export interface CreateOnsiteChurchOutput {
   churchId: string;
@@ -198,6 +201,19 @@ export interface GetDashboardOutput {
 }
 export function getDashboard(): Promise<GetDashboardOutput> {
   return api.get<GetDashboardOutput>(`/api/public/mobile-dashboard`);
+}
+
+export interface GetQuickOnsiteOutput {
+  seasonId: string;
+  adultAvailable: boolean;
+  departments: {
+    id: string;
+    name: string;
+    denomination: string | null;
+  }[];
+}
+export function getQuickOnsite(): Promise<GetQuickOnsiteOutput> {
+  return api.get<GetQuickOnsiteOutput>(`/api/public/mobile-quick-onsite`);
 }
 
 export interface GetSessionOutput {
@@ -478,6 +494,16 @@ export function saveChurchRoster(input: SaveChurchRosterInput): Promise<SaveChur
   return api.post<SaveChurchRosterOutput>(`/api/public/mobile-church-roster`, input);
 }
 
+export interface SearchAttendeesInput {
+  query: string;
+}
+export interface SearchAttendeesOutput {
+  churchIds: string[];
+}
+export function searchAttendees(input: SearchAttendeesInput): Promise<SearchAttendeesOutput> {
+  return api.post<SearchAttendeesOutput>(`/api/public/mobile-churches`, input);
+}
+
 export interface SetChurchCheckinInput {
   id: string;
   checkedIn: boolean;
@@ -508,6 +534,7 @@ export function setChurchPayment(input: SetChurchPaymentInput): Promise<SetChurc
 
 export interface SetIntakeDefaultInput {
   value: "pre" | "onsite";
+  seasonId?: string;
 }
 export interface SetIntakeDefaultOutput {
   intakeDefault: "pre" | "onsite" | "__unknown__";

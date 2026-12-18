@@ -17,7 +17,10 @@ export function setCurrentPassword(password: string | null) {
 
 export async function readStoredPassword(): Promise<string | null> {
   try {
-    return Platform.OS === "web" ? await AsyncStorage.getItem(KEY) : await SecureStore.getItemAsync(KEY);
+    if (Platform.OS !== "web") return await SecureStore.getItemAsync(KEY);
+    // Remove passwords persisted by older browser previews.
+    await AsyncStorage.removeItem(KEY);
+    return null;
   } catch {
     return null;
   }
@@ -26,8 +29,7 @@ export async function readStoredPassword(): Promise<string | null> {
 export async function storePassword(password: string | null): Promise<void> {
   try {
     if (Platform.OS === "web") {
-      if (password) await AsyncStorage.setItem(KEY, password);
-      else await AsyncStorage.removeItem(KEY);
+      await AsyncStorage.removeItem(KEY);
     } else if (password) await SecureStore.setItemAsync(KEY, password);
     else await SecureStore.deleteItemAsync(KEY);
   } catch {

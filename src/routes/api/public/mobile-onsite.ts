@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod/v4";
 
-import { apiGet, apiHandlers, apiPost } from "@/lib/api-route";
+import { quickChurch } from "@/lib/mobile-quick.server";
+import { apiError, apiGet, apiHandlers, apiPost } from "@/lib/api-route";
 import { adminDb, readAll, readPeopleOfChurches, requireSeason, roleOf } from "@/lib/mobile-api.server";
 
 const NewPerson = z.object({
@@ -68,6 +69,9 @@ export const Route = createFileRoute("/api/public/mobile-onsite")({
           contactName: z.string().trim().max(60).optional(),
           phone: z.string().trim().max(30).optional(),
           people: z.array(NewPerson).max(500),
+          seasonId: z.uuid().optional(),
+          quick: z.enum(["department", "adult"]).optional(),
+          departmentId: z.uuid().optional(),
         }),
         output: z.object({ churchId: z.string(), count: z.number() }),
         handler: async ({ input, userId }) => {
@@ -75,14 +79,25 @@ export const Route = createFileRoute("/api/public/mobile-onsite")({
           roleOf(userId);
           const db = await adminDb();
           const season = await requireSeason(db);
+          if (input.seasonId && season.id !== input.seasonId) throw apiError(409, "시즌이 바뀌었습니다. 새로고침해 주세요.");
+          const first = input.people[0];
+          if (!first) throw apiError(409, "참석자를 한 명 이상 입력해 주세요.");
+          if (input.quick) {
+            const adult = input.quick === "adult";
+            if (!input.seasonId || input.people.length !== 1 || (adult ? !!input.departmentId : !input.departmentId) ||
+                first.ageGroup !== (adult ? "adult" : "student") || (adult && first.lodging)) {
+              throw apiError(409, "빠른 등록 구분과 숙박 정보를 확인해 주세요.");
+            }
+          }
+          const churchFields = input.quick
+            ? await quickChurch(db, season.id, input.departmentId, first.name)
+            : { name: input.churchName, contact_name: input.contactName || null, phone: input.phone || null };
           // 웹 현장접수(/onsite)의 "교회 단위 등록"과 같은 값으로 저장한다.
           const { data: church, error } = await db
             .from("churches")
             .insert({
               season_id: season.id,
-              name: input.churchName,
-              contact_name: input.contactName || null,
-              phone: input.phone || null,
+              ...churchFields,
               source: "onsite",
               is_checked_in: true,
               checked_in_at: new Date().toISOString(),

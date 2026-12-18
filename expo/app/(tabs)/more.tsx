@@ -25,6 +25,8 @@ const APP_MENUS: { title: string; detail: string; path: "/orders" | "/onsite-lis
 // 인쇄·대량 내보내기·발송·설정처럼 큰 화면이 맞는 일은 같은 데이터의 웹 관리 화면을 앱 안에서 연다.
 const WEB_MENUS: { title: string; path: string; adminOnly?: boolean }[] = [
   { title: "홈페이지 동기화·안내 발송", path: "/homepage-orders" },
+  { title: "교회 명단 관리", path: "/registry" },
+  { title: "사전접수 관리", path: "/pre-registration-admin" },
   { title: "사전접수 입력", path: "/pre-registration" },
   { title: "이름표 출력", path: "/nametags" },
   { title: "영수증", path: "/receipt" },
@@ -37,6 +39,7 @@ export default function MoreScreen() {
   const toast = useToast();
   const router = useRouter();
   const session = useReadySession();
+  const [switching, setSwitching] = useState(false);
   const [appearance, setAppearance] = useState<Appearance>("system");
 
   useEffect(() => {
@@ -75,11 +78,13 @@ export default function MoreScreen() {
               <Toggle
                 label="행사 기간 모드"
                 detail="켜면 모든 스태프의 4번 탭이 현장접수로 열립니다"
+                disabled={switching || !session.season}
                 value={session.intakeDefault === "onsite"}
                 onChange={(on) => {
+                  setSwitching(true);
                   void changeIntakeDefault(on ? "onsite" : "pre").then((ok) =>
                     toast.show({ message: ok ? (on ? "4번 탭이 현장접수로 열립니다" : "4번 탭이 사전접수로 열립니다") : "설정을 바꾸지 못했습니다" }),
-                  );
+                  ).finally(() => setSwitching(false));
                 }}
               />
             </Group>

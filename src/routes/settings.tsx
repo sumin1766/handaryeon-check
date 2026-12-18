@@ -595,7 +595,7 @@ function MobileAppSection() {
       <Switch
         checked={onsite}
         onCheckedChange={async (on) => {
-          const { error } = await sdb.from("app_settings").upsert({ season_id: season.id, mobile_intake_default: on ? "onsite" : "pre" } as never);
+          const { error } = await sdb.from("app_settings").upsert({ season_id: season.id, mobile_intake_default: on ? "onsite" : "pre" }, { onConflict: "season_id" });
           if (error) return void toast.error("설정을 바꾸지 못했습니다");
           qc.invalidateQueries({ queryKey: ["app_settings"] });
           toast.success(on ? "앱 4번 탭이 현장접수로 열립니다" : "앱 4번 탭이 사전접수로 열립니다");

@@ -1,11 +1,12 @@
-import { useState } from "react";
+import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
 
 import { OnsiteForm } from "@/components/app/OnsiteForm";
 import { ScreenTitle } from "@/components/app/parts";
 import { PreRegList } from "@/components/app/PreRegList";
 import { SegmentedControl } from "@/components/native";
-import { type IntakeMode, useReadySession } from "@/lib/session";
+import { type IntakeMode, refreshSession, useReadySession } from "@/lib/session";
 
 /**
  * 접수 탭: 사전접수 관리와 현장접수를 위쪽 전환으로 오간다.
@@ -13,7 +14,12 @@ import { type IntakeMode, useReadySession } from "@/lib/session";
  */
 export default function IntakeScreen() {
   const session = useReadySession();
+  useFocusEffect(useCallback(() => { void refreshSession(); }, []));
   const [picked, setPicked] = useState<IntakeMode | null>(null);
+  const { filter, request } = useLocalSearchParams<{ filter?: string; request?: string }>();
+  useEffect(() => {
+    if (request) setPicked("pre");
+  }, [request]);
   const mode = picked ?? session?.intakeDefault ?? "pre";
 
   const header = (
@@ -30,5 +36,13 @@ export default function IntakeScreen() {
     </View>
   );
 
-  return mode === "pre" ? <PreRegList header={header} /> : <OnsiteForm header={header} />;
+  const initial = filter === "submitted" || filter === "needs_review" || filter === "unpaid" || filter === "applied" ? filter : "all";
+  return (
+    <View style={{ flex: 1 }}>
+      {mode === "pre" && <PreRegList key={request} initial={initial} header={header} />}
+      <View style={{ flex: 1, display: mode === "onsite" ? "flex" : "none" }}>
+        <OnsiteForm header={header} />
+      </View>
+    </View>
+  );
 }

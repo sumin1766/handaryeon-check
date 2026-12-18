@@ -9,6 +9,7 @@ import { useLayoutEffect } from "react";
 import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import { useReadySession } from "../lib/session";
 import { SessionGate } from "../components/app/SessionGate";
 import { LovableApiGate } from "../components/lovable-api-gate";
 import { LovablePreviewErrorReporter } from "../components/lovable-preview-error-reporter";
@@ -56,6 +57,23 @@ export const unstable_settings = {
   },
 };
 
+function AppStack() {
+  const session = useReadySession();
+  return (
+    <Stack screenOptions={{ headerShown: false, ...platformStackOptions }}>
+      <Stack.Screen name="(tabs)" />
+      <Stack.Protected guard={session?.role === "admin" || session?.role === "staff"}>
+        <Stack.Screen name="orders" />
+        <Stack.Screen name="places" />
+        <Stack.Screen name="bath" />
+        <Stack.Screen name="roster-edit/[id]" />
+        <Stack.Screen name="prereg-edit/[id]" />
+        <Stack.Screen name="prereg-confirm/[id]" />
+      </Stack.Protected>
+    </Stack>
+  );
+}
+
 export default function RootLayout() {
   const scheme = useAppColorScheme();
   const entranceReady = useEntranceReady();
@@ -90,12 +108,7 @@ export default function RootLayout() {
                 <ExpandHost>
                   <LovableApiGate>
                     <SessionGate>
-                      <Stack
-                        screenOptions={{
-                          headerShown: false,
-                          ...platformStackOptions,
-                        }}
-                      />
+                      <AppStack />
                     </SessionGate>
                   </LovableApiGate>
                 </ExpandHost>

@@ -1,5 +1,6 @@
-import { router } from "expo-router";
-import { Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { useCallback } from "react";
+import { router, useFocusEffect } from "expo-router";
+import { AppState, Pressable, RefreshControl, ScrollView, View } from "react-native";
 
 import { Badge, Group, Divider, LoadFailed, Notice, ScreenTitle, SectionTitle, Icon } from "@/components/app/parts";
 import { Meter } from "@/components/native";
@@ -49,12 +50,12 @@ function MatrixRow({ label, cells, total }: { label: string; cells: Cells; total
   );
 }
 
-function StatusRow({ label, count, tone }: { label: string; count: number; tone: "warn" | "neutral" }) {
+function StatusRow({ label, count, tone, filter }: { filter: "submitted" | "needs_review" | "unpaid" | "applied"; label: string; count: number; tone: "warn" | "neutral" }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${label} ${count}건, 사전접수 열기`}
-      onPress={() => router.navigate("/intake")}
+      onPress={() => router.navigate({ pathname: "/intake", params: { filter, request: String(Date.now()) } })}
       className="min-h-[52px] flex-row items-center gap-item px-inset py-item active:bg-secondary"
     >
       <Text className="flex-1 text-[17px] text-foreground">{label}</Text>
@@ -70,6 +71,19 @@ export default function DashboardScreen() {
   const session = useReadySession();
   const { data, failed, loading, refreshing, reload, refresh } = useApi(getDashboard);
 
+  useFocusEffect(useCallback(() => {
+    const timer = setInterval(() => {
+      if (AppState.currentState === "active") void reload();
+    }, 60000);
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") void reload();
+    });
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, [reload]));
+
   const arrived = data?.checkedInChurches ?? 0;
   const churches = data?.churchCount ?? 0;
 
@@ -84,6 +98,7 @@ export default function DashboardScreen() {
         <ScreenTitle title="대시보드" caption={session?.season?.name ?? "활성 시즌 없음"} />
 
         {!session?.season ? <Notice>활성 시즌이 없습니다. 웹 설정에서 시즌을 활성화하면 현황이 표시됩니다.</Notice> : null}
+        {failed && data ? <Notice>새로고침에 실패해 이전 현황을 표시합니다. 아래로 당겨 다시 시도하세요.</Notice> : null}
         {failed && !data ? <LoadFailed what="현황" onRetry={() => void reload()} /> : null}
 
         {/* 도착 현황: 현장에서 가장 자주 확인하는 한 가지 */}
@@ -125,13 +140,13 @@ export default function DashboardScreen() {
 
         <SectionTitle>{`사전접수 ${data?.preRegistrations.total ?? 0}건`}</SectionTitle>
         <Group>
-          <StatusRow label="검토대기" count={data?.preRegistrations.submitted ?? 0} tone="warn" />
+          <StatusRow filter="submitted" label="검토대기" count={data?.preRegistrations.submitted ?? 0} tone="warn" />
           <Divider />
-          <StatusRow label="재검토 필요" count={data?.preRegistrations.needsReview ?? 0} tone="warn" />
+          <StatusRow filter="needs_review" label="재검토 필요" count={data?.preRegistrations.needsReview ?? 0} tone="warn" />
           <Divider />
-          <StatusRow label="회비 미납" count={data?.preRegistrations.unpaid ?? 0} tone="warn" />
+          <StatusRow filter="unpaid" label="회비 미납" count={data?.preRegistrations.unpaid ?? 0} tone="warn" />
           <Divider />
-          <StatusRow label="확정" count={data?.preRegistrations.applied ?? 0} tone="neutral" />
+          <StatusRow filter="applied" label="확정" count={data?.preRegistrations.applied ?? 0} tone="neutral" />
         </Group>
       </View>
     </ScrollView>

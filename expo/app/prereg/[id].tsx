@@ -1,4 +1,5 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { useState } from "react";
 import { Linking, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -11,7 +12,6 @@ import { listPreRegistrations, setPreRegistrationPaid } from "@/lib/api.gen";
 import { apiMessage } from "@/lib/api-message";
 import { categoryLabel, dateTime, phone, statusLabel, won } from "@/lib/format";
 import { readable } from "@/lib/layout";
-import { recallPreReg, rememberPreRegs } from "@/lib/prereg-cache";
 import { isAuthError, signOut, useReadySession } from "@/lib/session";
 import { useApi } from "@/lib/use-api";
 
@@ -22,14 +22,12 @@ export default function PreRegScreen() {
   const canEdit = session?.role === "admin" || session?.role === "staff";
   const router = useRouter();
   const toast = useToast();
-  const { data, failed, loading, reload, setData } = useApi(async () => {
-    const result = await listPreRegistrations();
-    rememberPreRegs(result.rows);
-    return result;
-  }, id);
-  const reg = data?.rows.find((r) => r.id === id) ?? recallPreReg(id);
+  const { data, failed, loading, reload, setData } = useApi(listPreRegistrations, id);
+  const reg = data?.rows.find((r) => r.id === id);
+  const [paying, setPaying] = useState(false);
   const setPaid = async (paid: boolean) => {
-    if (!reg) return;
+    if (!reg || paying || !canEdit) return;
+    setPaying(true);
     const mark = (value: boolean) => setData((d) => ({ rows: d.rows.map((r) => (r.id === reg.id ? { ...r, paid: value } : r)) }));
     mark(paid);
     try {
@@ -39,6 +37,8 @@ export default function PreRegScreen() {
       mark(!paid);
       if (isAuthError(error)) void signOut();
       else toast.show({ message: apiMessage(error, "납부 상태를 저장하지 못했습니다. 다시 시도해 주세요.") });
+    } finally {
+      setPaying(false);
     }
   };
 
@@ -97,7 +97,7 @@ export default function PreRegScreen() {
               {canEdit ? (
                 <View className="gap-item pt-stack">
                   <Group className="px-inset py-stack">
-                    <Toggle label="회비 납부 확인" detail="이 접수의 납부 표시입니다 (현장 교회 납부 표시와는 별개)" value={reg.paid} onChange={(v) => void setPaid(v)} />
+                    <Toggle disabled={paying} label="회비 납부 확인" detail="이 접수의 납부 표시입니다 (현장 교회 납부 표시와는 별개)" value={reg.paid} onChange={(v) => void setPaid(v)} />
                   </Group>
                   {reg.cancelled ? (
                     <Notice>홈페이지에서 취소된 접수입니다. 복원은 웹의 사전접수 관리에서 한 뒤 확정할 수 있습니다.</Notice>

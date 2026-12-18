@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useFocusEffect } from "expo-router";
+import { apiMessage } from "@/lib/api-message";
+import { useCallback, useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 
 import { Badge, Divider, Group, InfoRow, Notice, ScreenTitle, SectionTitle } from "@/components/app/parts";
@@ -8,7 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
 import { useToast } from "@/components/ui/Toast";
-import { ApiError, lookupCheckin, saveCheckin, type LookupCheckinOutput } from "@/lib/api.gen";
+import { lookupCheckin, saveCheckin, type LookupCheckinOutput } from "@/lib/api.gen";
 import { phone, statusLabel, won } from "@/lib/format";
 import { success, tick } from "@/lib/haptics";
 import { readable } from "@/lib/layout";
@@ -30,6 +32,12 @@ const COUNT_LABELS: { key: keyof LookupCheckinOutput["counts"]; label: string }[
 type Found = { token: string; detail: LookupCheckinOutput };
 
 export default function CheckinScreen() {
+  const [focused, setFocused] = useState(false);
+  const scanning = useRef(false);
+  useFocusEffect(useCallback(() => {
+    setFocused(true);
+    return () => setFocused(false);
+  }, []));
   const insets = useTabInsets();
   const colors = useThemeColors();
   const toast = useToast();
@@ -44,7 +52,9 @@ export default function CheckinScreen() {
 
   const lookup = async (raw: string) => {
     const token = raw.trim();
-    if (token.length < 4 || looking) return;
+    if (!focused || scanning.current || found) return;
+    if (token.length < 4 || token.length > 300) return setMessage("접수 코드를 확인해 주세요.");
+    scanning.current = true;
     tick();
     setLooking(true);
     setMessage(null);
@@ -55,9 +65,9 @@ export default function CheckinScreen() {
       setManual("");
     } catch (error) {
       if (isAuthError(error)) void signOut();
-      else if (error instanceof ApiError && error.status === 400) setMessage(error.message);
-      else setMessage("접수를 확인하지 못했습니다. 연결을 확인하고 다시 시도해 주세요.");
+      else setMessage(apiMessage(error, "접수를 확인하지 못했습니다. 연결을 확인하고 다시 시도해 주세요."));
     } finally {
+      scanning.current = false;
       setLooking(false);
     }
   };
@@ -72,7 +82,7 @@ export default function CheckinScreen() {
       setFound(null);
     } catch (error) {
       if (isAuthError(error)) void signOut();
-      else toast.show({ message: error instanceof ApiError && error.status < 500 ? error.message : "체크인을 저장하지 못했습니다. 다시 시도해 주세요." });
+      else toast.show({ message: apiMessage(error, "체크인을 저장하지 못했습니다. 다시 시도해 주세요.") });
     } finally {
       setSaving(false);
     }
@@ -162,7 +172,7 @@ export default function CheckinScreen() {
             </View>
           ) : (
             <View className="gap-inset">
-              <QrScanner paused={looking} onCode={(code) => void lookup(code)} />
+              {focused && <QrScanner paused={looking} onCode={(code) => void lookup(code)} />}
               {looking ? (
                 <View className="flex-row items-center justify-center gap-stack">
                   <ActivityIndicator color={colors.primary} />

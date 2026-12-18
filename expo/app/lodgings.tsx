@@ -1,4 +1,4 @@
-import { Stack } from "expo-router";
+import { Stack, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -23,16 +23,20 @@ const roomTitle = (r: Room) => [r.building, r.floor, r.name].filter(Boolean).joi
 
 /** 숙소배치: 미배정 교회를 고르고 방을 누르면 그 교회의 미배정 숙박 인원이 그 방으로 들어간다. */
 export default function LodgingsScreen() {
+  const { churchId } = useLocalSearchParams<{ churchId?: string }>();
   const insets = useSafeAreaInsets();
   const colors = useThemeColors();
   const toast = useToast();
   const session = useReadySession();
   const canRelease = session?.role === "admin" || session?.role === "staff";
   const { data, failed, loading, refreshing, reload, refresh } = useApi(listLodgings);
-  const [picked, setPicked] = useState<Waiting | null>(null);
+  const [selection, setPicked] = useState<Waiting | null | undefined>(undefined);
+  const [overflowRoom, setOverflowRoom] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const waiting = data?.unassigned ?? [];
+  const waiting = [...(data?.unassigned ?? [])].sort((a, b) => Number(b.churchId === churchId) - Number(a.churchId === churchId));
+  const picked = selection === undefined ? waiting.find((w) => w.churchId === churchId)
+    : waiting.find((w) => w.churchId === selection?.churchId && w.gender === selection.gender);
   const rooms = useMemo(() => {
     const all = data?.rooms ?? [];
     return picked ? all.filter((r) => !r.gender || r.gender === picked.gender) : all;
@@ -57,6 +61,11 @@ export default function LodgingsScreen() {
 
   const assign = (room: Room) => {
     if (!picked) return;
+    if (room.capacity > 0 && room.capacity - room.occupied < picked.count && overflowRoom !== room.id) {
+      setOverflowRoom(room.id);
+      return;
+    }
+    setOverflowRoom(null);
     const group = picked;
     const gender = group.gender;
     if (gender !== "M" && gender !== "F") return toast.show({ message: "이 인원은 앱을 업데이트한 뒤 배정할 수 있습니다" });
@@ -91,7 +100,7 @@ export default function LodgingsScreen() {
                         <Pressable
                           accessibilityRole="button"
                           accessibilityState={{ selected: on }}
-                          onPress={() => setPicked(on ? null : w)}
+                          onPress={() => { setOverflowRoom(null); setPicked(on ? null : w); }}
                           className={cn("min-h-[52px] flex-row items-center gap-item px-inset py-stack active:bg-secondary", on && "bg-primary/15")}
                         >
                           <Text className="flex-1 text-[17px] text-foreground">{w.churchName}</Text>
@@ -110,13 +119,13 @@ export default function LodgingsScreen() {
                 <SectionTitle>{picked ? `${picked.churchName} ${genderLabel(picked.gender)} ${picked.count}명을 넣을 방` : `방 ${rooms.length}곳`}</SectionTitle>
                 <View className="gap-item">
                   {rooms.map((room) => {
-                    const left = room.capacity - room.occupied;
+                    const left = room.capacity > 0 ? room.capacity - room.occupied : Infinity;
                     return (
                       <View key={room.id} className="gap-stack rounded-card bg-card p-inset">
                         <View className="flex-row items-center gap-item">
                           <Text className="flex-1 text-[17px] font-semibold text-foreground">{roomTitle(room)}</Text>
                           <Badge>{genderLabel(room.gender)}</Badge>
-                          <Badge tone={left < 0 ? "warn" : left === 0 ? "neutral" : "good"}>{`${room.occupied}/${room.capacity}`}</Badge>
+                          <Badge tone={left < 0 ? "warn" : left === 0 ? "neutral" : "good"}>{room.capacity > 0 ? `${room.occupied}/${room.capacity}` : `${room.occupied}명`}</Badge>
                         </View>
                         {room.churches.map((c) => (
                           <View key={c.churchId} className="min-h-[44px] flex-row items-center gap-item">
@@ -140,7 +149,7 @@ export default function LodgingsScreen() {
                         ))}
                         {picked ? (
                           <Button variant={left >= picked.count ? "default" : "tinted"} disabled={busy} onPress={() => assign(room)}>
-                            {left >= picked.count ? `여기에 배정 (남는 자리 ${left})` : `정원 넘겨 배정 (남는 자리 ${Math.max(left, 0)})`}
+                            {room.capacity <= 0 ? "여기에 배정" : overflowRoom === room.id && left < picked.count ? `정원 ${picked.count - left}명 초과 확인 후 배정` : left >= picked.count ? `여기에 배정 (남는 자리 ${left})` : `정원 넘겨 배정 (남는 자리 ${Math.max(left, 0)})`}
                           </Button>
                         ) : null}
                       </View>

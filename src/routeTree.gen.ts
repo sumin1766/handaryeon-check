@@ -46,6 +46,7 @@ import { Route as ApiPublicMobileOnsiteRouteImport } from './routes/api/public/m
 import { Route as ApiPublicMobilePlacesRouteImport } from './routes/api/public/mobile-places'
 import { Route as ApiPublicMobilePreRegistrationPaidRouteImport } from './routes/api/public/mobile-pre-registration-paid'
 import { Route as ApiPublicMobilePreRegistrationsRouteImport } from './routes/api/public/mobile-pre-registrations'
+import { Route as ApiPublicMobileQuickOnsiteRouteImport } from './routes/api/public/mobile-quick-onsite'
 import { Route as ApiPublicMobileSessionRouteImport } from './routes/api/public/mobile-session'
 import { Route as ApiPublicVersionRouteImport } from './routes/api/public/version'
 import { Route as ApiPublicMobileChurchesIdRouteImport } from './routes/api/public/mobile-churches.$id'
@@ -244,6 +245,12 @@ const ApiPublicMobilePreRegistrationsRoute =
     path: '/api/public/mobile-pre-registrations',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicMobileQuickOnsiteRoute =
+  ApiPublicMobileQuickOnsiteRouteImport.update({
+    id: '/api/public/mobile-quick-onsite',
+    path: '/api/public/mobile-quick-onsite',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicMobileSessionRoute = ApiPublicMobileSessionRouteImport.update({
   id: '/api/public/mobile-session',
   path: '/api/public/mobile-session',
@@ -305,6 +312,7 @@ export interface FileRoutesByFullPath {
   '/api/public/mobile-places': typeof ApiPublicMobilePlacesRoute
   '/api/public/mobile-pre-registration-paid': typeof ApiPublicMobilePreRegistrationPaidRoute
   '/api/public/mobile-pre-registrations': typeof ApiPublicMobilePreRegistrationsRouteWithChildren
+  '/api/public/mobile-quick-onsite': typeof ApiPublicMobileQuickOnsiteRoute
   '/api/public/mobile-session': typeof ApiPublicMobileSessionRoute
   '/api/public/version': typeof ApiPublicVersionRoute
   '/api/public/mobile-churches/$id': typeof ApiPublicMobileChurchesIdRoute
@@ -348,6 +356,7 @@ export interface FileRoutesByTo {
   '/api/public/mobile-places': typeof ApiPublicMobilePlacesRoute
   '/api/public/mobile-pre-registration-paid': typeof ApiPublicMobilePreRegistrationPaidRoute
   '/api/public/mobile-pre-registrations': typeof ApiPublicMobilePreRegistrationsRouteWithChildren
+  '/api/public/mobile-quick-onsite': typeof ApiPublicMobileQuickOnsiteRoute
   '/api/public/mobile-session': typeof ApiPublicMobileSessionRoute
   '/api/public/version': typeof ApiPublicVersionRoute
   '/api/public/mobile-churches/$id': typeof ApiPublicMobileChurchesIdRoute
@@ -392,6 +401,7 @@ export interface FileRoutesById {
   '/api/public/mobile-places': typeof ApiPublicMobilePlacesRoute
   '/api/public/mobile-pre-registration-paid': typeof ApiPublicMobilePreRegistrationPaidRoute
   '/api/public/mobile-pre-registrations': typeof ApiPublicMobilePreRegistrationsRouteWithChildren
+  '/api/public/mobile-quick-onsite': typeof ApiPublicMobileQuickOnsiteRoute
   '/api/public/mobile-session': typeof ApiPublicMobileSessionRoute
   '/api/public/version': typeof ApiPublicVersionRoute
   '/api/public/mobile-churches/$id': typeof ApiPublicMobileChurchesIdRoute
@@ -437,6 +447,7 @@ export interface FileRouteTypes {
     | '/api/public/mobile-places'
     | '/api/public/mobile-pre-registration-paid'
     | '/api/public/mobile-pre-registrations'
+    | '/api/public/mobile-quick-onsite'
     | '/api/public/mobile-session'
     | '/api/public/version'
     | '/api/public/mobile-churches/$id'
@@ -480,6 +491,7 @@ export interface FileRouteTypes {
     | '/api/public/mobile-places'
     | '/api/public/mobile-pre-registration-paid'
     | '/api/public/mobile-pre-registrations'
+    | '/api/public/mobile-quick-onsite'
     | '/api/public/mobile-session'
     | '/api/public/version'
     | '/api/public/mobile-churches/$id'
@@ -523,6 +535,7 @@ export interface FileRouteTypes {
     | '/api/public/mobile-places'
     | '/api/public/mobile-pre-registration-paid'
     | '/api/public/mobile-pre-registrations'
+    | '/api/public/mobile-quick-onsite'
     | '/api/public/mobile-session'
     | '/api/public/version'
     | '/api/public/mobile-churches/$id'
@@ -567,6 +580,7 @@ export interface RootRouteChildren {
   ApiPublicMobilePlacesRoute: typeof ApiPublicMobilePlacesRoute
   ApiPublicMobilePreRegistrationPaidRoute: typeof ApiPublicMobilePreRegistrationPaidRoute
   ApiPublicMobilePreRegistrationsRoute: typeof ApiPublicMobilePreRegistrationsRouteWithChildren
+  ApiPublicMobileQuickOnsiteRoute: typeof ApiPublicMobileQuickOnsiteRoute
   ApiPublicMobileSessionRoute: typeof ApiPublicMobileSessionRoute
   ApiPublicVersionRoute: typeof ApiPublicVersionRoute
 }
@@ -832,6 +846,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicMobilePreRegistrationsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/mobile-quick-onsite': {
+      id: '/api/public/mobile-quick-onsite'
+      path: '/api/public/mobile-quick-onsite'
+      fullPath: '/api/public/mobile-quick-onsite'
+      preLoaderRoute: typeof ApiPublicMobileQuickOnsiteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/mobile-session': {
       id: '/api/public/mobile-session'
       path: '/api/public/mobile-session'
@@ -933,6 +954,7 @@ const rootRouteChildren: RootRouteChildren = {
     ApiPublicMobilePreRegistrationPaidRoute,
   ApiPublicMobilePreRegistrationsRoute:
     ApiPublicMobilePreRegistrationsRouteWithChildren,
+  ApiPublicMobileQuickOnsiteRoute: ApiPublicMobileQuickOnsiteRoute,
   ApiPublicMobileSessionRoute: ApiPublicMobileSessionRoute,
   ApiPublicVersionRoute: ApiPublicVersionRoute,
 }

@@ -21,6 +21,7 @@ export type Session =
 
 export const ROLE_LABELS: Record<Role, string> = { admin: "전체관리자", staff: "접수담당자", user: "일반사용자" };
 
+let changingMode = false;
 let state: Session = { status: "loading" };
 const listeners = new Set<() => void>();
 
@@ -77,31 +78,39 @@ export async function signIn(password: string): Promise<string | null> {
 
 export async function signOut(): Promise<void> {
   setCurrentPassword(null);
-  await storePassword(null);
   set({ status: "locked" });
+  await storePassword(null);
 }
 
 /** Re-reads role, season and the tab mode; called when the app or a tab comes forward. */
 export async function refreshSession(): Promise<void> {
-  if (state.status !== "ready") return;
+  if (state.status !== "ready" || changingMode) return;
+  const before = state;
   try {
-    set(fromServer(await getSession()));
+    const next = fromServer(await getSession());
+    if (state === before) set(next);
   } catch (error) {
-    if (isAuthError(error)) await signOut();
+    if (state === before && isAuthError(error)) await signOut();
   }
 }
 
 export async function changeIntakeDefault(value: IntakeMode): Promise<boolean> {
-  if (state.status !== "ready") return false;
+  if (state.status !== "ready" || state.role !== "admin" || !state.season || changingMode) return false;
+  const seasonId = state.season.id;
+  changingMode = true;
   const before = state;
-  set({ ...before, intakeDefault: value });
+  const pending = { ...before, intakeDefault: value };
+  set(pending);
   try {
-    await setIntakeDefault({ value });
+    await setIntakeDefault({ value, seasonId });
     return true;
   } catch (error) {
+    if (state !== pending) return false;
     if (isAuthError(error)) await signOut();
     else set(before);
     return false;
+  } finally {
+    changingMode = false;
   }
 }
 

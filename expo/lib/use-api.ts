@@ -22,6 +22,7 @@ export function useApi<T>(load: () => Promise<T>, key: string = "") {
       const data = await loadRef.current();
       if (id === run.current) setState({ data, failed: false, loading: false, refreshing: false });
     } catch (error) {
+      if (id !== run.current) return;
       if (isAuthError(error)) return void signOut();
       if (id === run.current) setState((s) => ({ ...s, failed: true, loading: false, refreshing: false }));
     }
@@ -30,7 +31,7 @@ export function useApi<T>(load: () => Promise<T>, key: string = "") {
   useFocusEffect(
     useCallback(() => {
       void reload();
-      // eslint-disable-next-line react-hooks/exhaustive-deps
+      return () => { run.current++; };
     }, [reload, key]),
   );
 
