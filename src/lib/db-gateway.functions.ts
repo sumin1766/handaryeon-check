@@ -3,6 +3,7 @@
 // 모든 호출은 서버에서 공유 비밀번호 역할을 재확인한 뒤 허용된 테이블/동작만 실행한다.
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { authorizeGateway } from "./db-gateway-policy";
 
 /** 통로를 통해 접근 가능한 테이블 목록 (그 외는 거부) */
 const ALLOWED_TABLES = [
@@ -18,15 +19,6 @@ const ALLOWED_TABLES = [
   "segue_merge_log",
   "duplicate_dismissals",
 ] as const;
-
-const ADMIN_ONLY_WRITE_TABLES: readonly string[] = ["seasons"];
-const SAFE_SELECT = /^[A-Za-z0-9_,\s*().:!]+$/;
-function isPlainObject(v: unknown): v is Record<string, unknown> {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
-}
-function gatewayError(message: string) {
-  return { data: null, error: message, count: null };
-}
 
 const filterSchema = z.object({
   op: z.enum(["eq", "neq", "in", "is", "not", "gt", "gte", "lt", "lte", "like", "ilike", "contains"]),
@@ -58,63 +50,41 @@ const requestSchema = z.object({
 
 export type DbGatewayRequest = z.infer<typeof requestSchema>;
 
-async function requireRole(password: string, table: string, writing: boolean) {
+async function requireRole(password: string) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data: role, error } = await supabaseAdmin.rpc("verify_password", { p: password });
   if (error) throw new Error("권한 확인에 실패했습니다.");
   if (role !== "admin" && role !== "staff" && role !== "user") {
     throw new Error("접근 권한이 없습니다.");
   }
-  if (writing && role !== "admin" && role !== "staff") {
-    throw new Error("변경 권한이 없습니다.");
-  }
-  if (writing && ADMIN_ONLY_WRITE_TABLES.includes(table) && role !== "admin") {
-    throw new Error("변경 권한이 없습니다.");
-  }
-  return supabaseAdmin;
+  return { db: supabaseAdmin, role } as const;
 }
 
 export const dbGateway = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => requestSchema.parse(d))
   .handler(async ({ data }): Promise<any> => {
-    const writing = data.action !== "select";
-    const db = await requireRole(data.password, data.table, writing);
-    if ((data.action === "delete" || data.action === "update") && data.filters.length === 0) {
-      return gatewayError("조건 없는 수정·삭제는 허용되지 않습니다.");
-    }
-    if (data.action === "update" && !isPlainObject(data.values)) {
-      return gatewayError("잘못된 요청 형식입니다.");
-    }
-    if (
-      (data.action === "insert" || data.action === "upsert") &&
-      !(isPlainObject(data.values) || (Array.isArray(data.values) && data.values.every(isPlainObject)))
-    ) {
-      return gatewayError("잘못된 요청 형식입니다.");
-    }
-    if (data.selectCols && !SAFE_SELECT.test(data.selectCols)) {
-      return gatewayError("잘못된 조회 형식입니다.");
-    }
-
+    const { db, role } = await requireRole(data.password);
+    const fields = authorizeGateway(role, data);
     const table = db.from(data.table as never) as any;
     let q: any;
 
     if (data.action === "select") {
-      q = table.select(data.selectCols ?? "*", {
+      q = table.select(fields, {
         head: data.head ?? false,
         ...(data.count ? { count: data.count } : {}),
       });
     } else if (data.action === "insert") {
       q = table.insert(data.values);
-      if (data.selectCols !== undefined) q = q.select(data.selectCols || "*");
+      if (data.selectCols !== undefined) q = q.select(fields);
     } else if (data.action === "upsert") {
       q = table.upsert(data.values, data.onConflict ? { onConflict: data.onConflict } : undefined);
-      if (data.selectCols !== undefined) q = q.select(data.selectCols || "*");
+      if (data.selectCols !== undefined) q = q.select(fields);
     } else if (data.action === "update") {
       q = table.update(data.values);
-      if (data.selectCols !== undefined) q = q.select(data.selectCols || "*");
+      if (data.selectCols !== undefined) q = q.select(fields);
     } else {
       q = table.delete();
-      if (data.selectCols !== undefined) q = q.select(data.selectCols || "*");
+      if (data.selectCols !== undefined) q = q.select(fields);
     }
 
     for (const f of data.filters) {

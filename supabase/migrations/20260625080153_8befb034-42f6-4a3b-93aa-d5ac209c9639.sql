@@ -14,10 +14,6 @@ UPDATE public.auth_config
 ALTER TABLE public.auth_config DROP COLUMN admin_password;
 ALTER TABLE public.auth_config DROP COLUMN user_password;
 
-INSERT INTO public.auth_config (id, admin_password_hash, user_password_hash, updated_at)
-VALUES (1, crypt('031213', gen_salt('bf')), crypt('세계로한다련', gen_salt('bf')), now())
-ON CONFLICT (id) DO NOTHING;
-
 ALTER TABLE public.auth_config
   ALTER COLUMN admin_password_hash SET NOT NULL,
   ALTER COLUMN user_password_hash  SET NOT NULL;

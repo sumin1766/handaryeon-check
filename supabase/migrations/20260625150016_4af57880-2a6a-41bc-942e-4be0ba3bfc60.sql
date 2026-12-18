@@ -2,12 +2,8 @@
 -- Add staff password and 3-role verification
 ALTER TABLE public.auth_config ADD COLUMN IF NOT EXISTS staff_password_hash text;
 
--- Seed staff password = 007123 if not set
-UPDATE public.auth_config
-   SET staff_password_hash = extensions.crypt('007123', extensions.gen_salt('bf')),
-       user_password_hash  = extensions.crypt('007124', extensions.gen_salt('bf')),
-       updated_at = now()
- WHERE id = 1;
+-- Never overwrite existing credentials or seed known passwords.
+-- On a new database provision all three hashes from private deployment inputs.
 
 CREATE OR REPLACE FUNCTION public.verify_password(p text)
  RETURNS text

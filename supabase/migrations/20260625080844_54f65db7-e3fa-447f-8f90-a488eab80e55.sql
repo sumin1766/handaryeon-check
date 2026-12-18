@@ -39,10 +39,3 @@ BEGIN
          updated_at = now()
    WHERE id = 1;
 END $function$;
-
--- Reseed default hashes using pgcrypto so verification works
-UPDATE public.auth_config
-   SET admin_password_hash = extensions.crypt('031213', extensions.gen_salt('bf')),
-       user_password_hash  = extensions.crypt('세계로한다련', extensions.gen_salt('bf')),
-       updated_at = now()
- WHERE id = 1;
