@@ -627,8 +627,11 @@ function DetailDialog({
 
   const regId = reg?.id ?? null;
   const alreadyLinked = !!reg?.church_id;
+  const comparison = candidates?.find(c => c.id === pickedChurch) ?? candidates?.[0];
+  const [comparisonFailed,setComparisonFailed] = useState(false);
   useEffect(() => {
     setCandidates(null);
+    setComparisonFailed(false);
     setPickedChurch(null);
     setMode("new");
     if (!regId) return;
@@ -637,16 +640,13 @@ function DetailDialog({
       .then((c) => {
         if (!alive) return;
         setCandidates(c);
-        if (c.length) {
-          setMode("link");
-          setPickedChurch(c[0]!.id);
-        }
+        if (c.length) setMode("link");
       })
-      .catch(() => alive && setCandidates([]));
+      .catch(() => alive && setComparisonFailed(true));
     return () => {
       alive = false;
     };
-  }, [regId, password, candidatesFn]);
+  }, [regId, reg?.updated_at, password, candidatesFn]);
 
   const runConfirm = async () => {
     if (!reg || confirmBusy.current || sendBusy.current) return;
@@ -797,6 +797,7 @@ function DetailDialog({
                       기존 교회 연결
                     </Button>
                   </div>
+                  {comparisonFailed && <p className="text-destructive">교회 정보를 불러오지 못했습니다. 닫았다가 다시 열어 주세요.</p>}
                   {mode === "link" && (
                     <div className="space-y-1">
                       {!candidates?.length && <div className="text-muted-foreground">유사한 교회가 없습니다.</div>}
@@ -810,17 +811,36 @@ function DetailDialog({
                           />
                           <span>
                             {c.name} {c.denomination ? `(${c.denomination})` : ""} · {c.peopleCount}명
-                            {c.exact ? " · 이름 일치" : ""}
+                            {c.exact ? " · 이름 일치" : ""} · {c.address.verdict}
                           </span>
                         </label>
                       ))}
+                      {comparison && (
+                        <section className="space-y-2 rounded-lg border bg-muted/30 p-3">
+                          <p className="font-semibold">{comparison.address.verdict} · 이름 겹침 {comparison.names.count}명</p>
+                          <div className="grid grid-cols-2 gap-3">
+                            {(["incoming","existing"] as const).map(side => (
+                              <div key={side} className="min-w-0 space-y-1">
+                                <strong>{side === "incoming" ? "신청" : "기존"} · {comparison.names[side].length}명</strong>
+                                <div>{side === "incoming" ? reg.church_name : comparison.name}</div>
+                                <p className="text-xs text-muted-foreground">{comparison.address[side]}</p>
+                                <div className="flex flex-wrap gap-1">
+                                  {comparison.names[side].map((m,i) => <span key={i} className={m.overlap ? "rounded bg-orange-100 px-1 font-bold text-orange-900" : "px-1"}>{m.name}</span>)}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                          <p className="text-xs">강조한 이름은 동명이인일 수 있습니다. 합쳐도 중복은 자동 삭제되지 않습니다.</p>
+                          {!pickedChurch && <p className="text-primary">합칠 교회를 직접 선택하거나 신규 교회를 생성하세요.</p>}
+                        </section>
+                      )}
                     </div>
                   )}
                 </div>
               )}
               <Button
                 onClick={runConfirm}
-                disabled={confirming || sending || !!reg.cancelled_at || (!alreadyLinked && mode === "link" && !pickedChurch)}
+                disabled={confirming || sending || (!alreadyLinked && !candidates) || !!reg.cancelled_at || (!alreadyLinked && mode === "link" && !pickedChurch)}
               >
                 {confirming ? "처리 중…" : reg.status === "submitted" ? "확정" : "재확정"}
               </Button>

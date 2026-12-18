@@ -295,13 +295,15 @@ export async function imwebDashboard(db: DB, seasonId: string, displayCandidates
     const link = links.find((l) => l.order_no === o.order_no);
     const match = matchOrder(o, registrations, link);
     // Preserve existing saved links; attendee matches are display-only and never automatic.
-    const registrationId = displayCandidates && link?.pre_registration_id && registrations.some((r) => r.id===link.pre_registration_id)
+    const savedId = link?.pre_registration_id && registrations.some((r) => r.id===link.pre_registration_id)
       ? link.pre_registration_id : match.registration_id;
+    const registrationId = displayCandidates ? savedId : match.registration_id;
     const candidates = displayCandidates ? orderLinkCandidates(o, registrations.map((r) => ({...r, head_count: members.filter((m) => m.pre_registration_id===r.id).length})), members) : match.candidates;
     const attendeeMatch = candidates.some((c) => c.matched_member_name);
     return {
       ...o,
       ...match,
+      registrationPaid: registrations.some(r => r.id === savedId && r.paid),
       registration_id: registrationId,
       match_status: registrationId ? "linked" : attendeeMatch ? "review" : match.match_status,
       candidates,

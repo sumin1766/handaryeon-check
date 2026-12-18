@@ -1,3 +1,4 @@
+import { useRealtimeInvalidate } from "@/lib/use-realtime";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -49,6 +50,7 @@ function HomepageOrdersPage() {
   );
 }
 function OrdersContent({ password, admin }: { password: string; admin: boolean }) {
+  useRealtimeInvalidate(["pre_registrations"], [["imweb-orders"]]);
   const { query, sync, enabled } = useImwebOrders(password),
     link = useServerFn(setImwebOrderLink),
     preview = useServerFn(previewRosterNotices),

@@ -1,12 +1,36 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod/v4";
 
-import { apiGet, apiHandlers } from "@/lib/api-route";
-import { inOrderGroup, orderGroupTotals, paymentLabel } from "@/lib/imweb-orders";
-import { adminDb, requireSeason, requireStaff } from "@/lib/mobile-api.server";
+import { apiGet, apiHandlers, apiPost, apiPut, apiError } from "@/lib/api-route";
+import { inOrderGroup, orderGroupTotals, paymentLabel, visibleNotices } from "@/lib/imweb-orders";
+import {
+  adminDb,
+  friendly,
+  requireAdmin,
+  requireSeason,
+  requireStaff,
+} from "@/lib/mobile-api.server";
+
+const NoticeInput = z.object({
+  seasonId: z.uuid(),
+  kind: z.enum(["roster", "fee"]),
+  includeSent: z.boolean(),
+  orderNos: z.array(z.string().min(1).max(80)).min(1).max(5000).optional(),
+});
+async function noticeDb(userId: string | null, seasonId: string) {
+  requireAdmin(userId);
+  const db = await adminDb();
+  if ((await requireSeason(db)).id !== seasonId)
+    throw apiError(409, "시즌이 바뀌었습니다. 새로고침해 주세요.");
+  return db;
+}
 
 const Total = z.object({ count: z.number(), people: z.number(), amount: z.number() });
-const total = (t: { count: number; people: number; amount: number }) => ({ count: t.count, people: t.people, amount: t.amount });
+const total = (t: { count: number; people: number; amount: number }) => ({
+  count: t.count,
+  people: t.people,
+  amount: t.amount,
+});
 
 export const Route = createFileRoute("/api/public/mobile-homepage-orders")({
   server: {
@@ -14,31 +38,36 @@ export const Route = createFileRoute("/api/public/mobile-homepage-orders")({
       apiGet({
         name: "listHomepageOrders",
         output: z.object({
+          seasonId: z.string(),
           syncedAt: z.string().nullable(),
           totals: z.object({ lodging: Total, nonlodging: Total, cancelled: Total, unpaid: Total }),
-          orders: z.array(z.object({
-            orderNo: z.string(),
-            orderTime: z.string(),
-            churchName: z.string(),
-            managerName: z.string(),
-            managerPhone: z.string(),
-            quantity: z.number(),
-            totalPrice: z.number(),
-            payment: z.string(),
-            group: z.enum(["lodging", "nonlodging", "cancelled", "other"]),
-            unpaid: z.boolean(),
-            // 명단 연결 상태: 연결됨 / 명단 미제출 / 확인 필요.
-            match: z.enum(["linked", "missing", "review"]),
-          })),
+          orders: z.array(
+            z.object({
+              orderNo: z.string(),
+              orderTime: z.string(),
+              churchName: z.string(),
+              managerName: z.string(),
+              managerPhone: z.string(),
+              quantity: z.number(),
+              totalPrice: z.number(),
+              payment: z.string(),
+              group: z.enum(["lodging", "nonlodging", "cancelled", "other"]),
+              unpaid: z.boolean(),
+              rosterNotice: z.string().nullable(),
+              feeNotice: z.string().nullable(),
+              // 명단 연결 상태: 연결됨 / 명단 미제출 / 확인 필요.
+              match: z.enum(["linked", "missing", "review"]),
+            }),
+          ),
         }),
         handler: async ({ userId }) => {
-          // 조회 전용. 동기화·연결·안내 발송은 웹의 홈페이지 신청 관리에서만 한다.
           requireStaff(userId);
           const db = await adminDb();
           const season = await requireSeason(db);
           const { imwebDashboard } = await import("@/lib/imweb-orders.server");
           const board = await imwebDashboard(db, season.id);
           return {
+            seasonId: season.id,
             syncedAt: board.syncedAt,
             totals: {
               lodging: total(orderGroupTotals(board.rows, "lodging")),
@@ -55,13 +84,80 @@ export const Route = createFileRoute("/api/public/mobile-homepage-orders")({
               quantity: Number.isFinite(o.quantity) ? o.quantity : 0,
               totalPrice: Number.isFinite(o.total_price) ? o.total_price : 0,
               payment: paymentLabel(o),
-              group: inOrderGroup(o, "cancelled") ? "cancelled" as const
-                : inOrderGroup(o, "lodging") ? "lodging" as const
-                : inOrderGroup(o, "nonlodging") ? "nonlodging" as const : "other" as const,
+              group: inOrderGroup(o, "cancelled")
+                ? ("cancelled" as const)
+                : inOrderGroup(o, "lodging")
+                  ? ("lodging" as const)
+                  : inOrderGroup(o, "nonlodging")
+                    ? ("nonlodging" as const)
+                    : ("other" as const),
               unpaid: inOrderGroup(o, "unpaid"),
               match: o.match_status,
+              rosterNotice: visibleNotices(o).roster?.status ?? null,
+              feeNotice: visibleNotices(o).fee?.status ?? null,
             })),
           };
+        },
+      }),
+      apiPost({
+        name: "previewHomepageNotice",
+        input: NoticeInput,
+        output: z.object({
+          version: z.string(),
+          templateReady: z.boolean(),
+          resendCount: z.number(),
+          recipients: z.array(
+            z.object({
+              church: z.string(),
+              manager: z.string(),
+              phone: z.string(),
+              amount: z.number().nullable(),
+              review: z.boolean(),
+            }),
+          ),
+          excluded: z.array(z.object({ church: z.string(), reason: z.string() })),
+        }),
+        handler: async ({ userId, input }) => {
+          const db = await noticeDb(userId, input.seasonId);
+          const { rosterPreview, feePreview } = await import("@/lib/imweb-orders.server");
+          const preview = input.kind === "fee" ? feePreview : rosterPreview;
+          const p = await friendly(
+            async () => await preview(db, input.seasonId, input.includeSent, input.orderNos),
+          );
+          const review = new Set(
+            "reviewCount" in p
+              ? p.targets.valid.flatMap((g) =>
+                  g.orders.some((o) => o.match_status === "review") ? [g.orders[0]?.order_no] : [],
+                )
+              : [],
+          );
+          return {
+            version: p.version,
+            templateReady: p.templateReady,
+            resendCount: p.resendCount,
+            recipients: p.recipients.map((r) => ({
+              church: r.church_name,
+              manager: r.manager_name,
+              phone: r.phone,
+              amount:
+                "total_price" in r && typeof r.total_price === "number" ? r.total_price : null,
+              review: review.has(r.order_no),
+            })),
+            excluded: p.excludedRows.map((r) => ({ church: r.church_name, reason: r.reason })),
+          };
+        },
+      }),
+      apiPut({
+        name: "sendHomepageNotice",
+        input: NoticeInput.extend({ version: z.string().regex(/^[a-f0-9]{64}$/) }),
+        output: z.object({ sent: z.number(), failed: z.number() }),
+        handler: async ({ userId, input }) => {
+          const db = await noticeDb(userId, input.seasonId);
+          const { sendRosterNotices, sendFeeNotices } = await import("@/lib/imweb-orders.server");
+          const send = input.kind === "fee" ? sendFeeNotices : sendRosterNotices;
+          return friendly(() =>
+            send(db, input.seasonId, input.includeSent, input.version, input.orderNos),
+          );
         },
       }),
     ),

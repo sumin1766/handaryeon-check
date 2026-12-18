@@ -165,6 +165,22 @@ export interface GetConfirmCandidatesOutput {
     denomination: string | null;
     peopleCount: number;
     exact: boolean;
+    address: {
+      incoming: string;
+      existing: string;
+      verdict: string;
+    };
+    names: {
+      incoming: {
+        name: string;
+        overlap: boolean;
+      }[];
+      existing: {
+        name: string;
+        overlap: boolean;
+      }[];
+      count: number;
+    };
   }[];
 }
 export function getConfirmCandidates(input: GetConfirmCandidatesInput): Promise<GetConfirmCandidatesOutput> {
@@ -268,6 +284,7 @@ export function listChurches(): Promise<ListChurchesOutput> {
 }
 
 export interface ListHomepageOrdersOutput {
+  seasonId: string;
   syncedAt: string | null;
   totals: {
     lodging: {
@@ -302,6 +319,8 @@ export interface ListHomepageOrdersOutput {
     payment: string;
     group: "lodging" | "nonlodging" | "cancelled" | "other" | "__unknown__";
     unpaid: boolean;
+    rosterNotice: string | null;
+    feeNotice: string | null;
     match: "linked" | "missing" | "review" | "__unknown__";
   }[];
 }
@@ -424,6 +443,36 @@ export function lookupCheckin(input: LookupCheckinInput): Promise<LookupCheckinO
   return api.post<LookupCheckinOutput>(`/api/public/mobile-checkin`, input);
 }
 
+export interface PreviewHomepageNoticeInput {
+  seasonId: string;
+  kind: "roster" | "fee";
+  includeSent: boolean;
+  /**
+   * @minItems 1
+   * @maxItems 5000
+   */
+  orderNos?: string[];
+}
+export interface PreviewHomepageNoticeOutput {
+  version: string;
+  templateReady: boolean;
+  resendCount: number;
+  recipients: {
+    church: string;
+    manager: string;
+    phone: string;
+    amount: number | null;
+    review: boolean;
+  }[];
+  excluded: {
+    church: string;
+    reason: string;
+  }[];
+}
+export function previewHomepageNotice(input: PreviewHomepageNoticeInput): Promise<PreviewHomepageNoticeOutput> {
+  return api.post<PreviewHomepageNoticeOutput>(`/api/public/mobile-homepage-orders`, input);
+}
+
 export interface SaveCheckinInput {
   token: string;
   checkedIn: boolean;
@@ -502,6 +551,25 @@ export interface SearchAttendeesOutput {
 }
 export function searchAttendees(input: SearchAttendeesInput): Promise<SearchAttendeesOutput> {
   return api.post<SearchAttendeesOutput>(`/api/public/mobile-churches`, input);
+}
+
+export interface SendHomepageNoticeInput {
+  seasonId: string;
+  kind: "roster" | "fee";
+  includeSent: boolean;
+  /**
+   * @minItems 1
+   * @maxItems 5000
+   */
+  orderNos?: string[];
+  version: string;
+}
+export interface SendHomepageNoticeOutput {
+  sent: number;
+  failed: number;
+}
+export function sendHomepageNotice(input: SendHomepageNoticeInput): Promise<SendHomepageNoticeOutput> {
+  return api.put<SendHomepageNoticeOutput>(`/api/public/mobile-homepage-orders`, input);
 }
 
 export interface SetChurchCheckinInput {

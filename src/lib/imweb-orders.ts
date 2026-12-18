@@ -4,6 +4,7 @@ export type ImwebOrder = {
   order_time: string;
   status: string;
   pay_type: string;
+  registrationPaid?: boolean;
   payment_time: string | null;
   total_price: number;
   prod_no: number[];
@@ -156,7 +157,7 @@ export const orderGroupLabels: Record<OrderGroupFilter, string> = {
 export function inOrderGroup(o: ImwebOrder, group: OrderGroupFilter) {
   if (group === "cancelled") return o.status === "CANCEL";
   if (o.status === "CANCEL") return false;
-  if (group === "unpaid") return o.pay_type === "cash" && o.status === "PAY_WAIT";
+  if (group === "unpaid") return !o.registrationPaid && o.pay_type === "cash" && o.status === "PAY_WAIT";
   return o.prod_no.includes(group === "lodging" ? 15 : 16);
 }
 export function orderGroupTotals(rows: ImwebOrder[], group: OrderGroupFilter) {
@@ -247,7 +248,7 @@ export function rosterTargets(
 export function paymentLabel(o: ImwebOrder) {
   if (o.status === "CANCEL") return "취소";
   if (["card", "samsungpay"].includes(o.pay_type) && o.status === "STANDBY") return "카드결제";
-  if (o.pay_type === "cash" && o.status === "PAY_WAIT") return "입금대기";
+  if (o.pay_type === "cash" && o.status === "PAY_WAIT") return o.registrationPaid ? "사전접수 납부완료" : "입금대기";
   if (o.pay_type === "cash" && o.status === "STANDBY") return "입금완료";
   return "확인 필요";
 }
@@ -468,4 +469,11 @@ export function feeTargets(rows: OrderView[], includeSent: boolean, sentAt: Reco
     excludedRows.push({ order_no: id, church_name: "조회 불가 주문", manager_name: "(이름 없음)", phone: "",
       quantity: 0, total_price: 0, reason: "missing", sent_at: null, merged_church: null });
   return { targets, recipients: targets.map(safe), excludedRows, resendCount };
+}
+
+export function visibleNotices(o: OrderView) {
+  return {
+    roster: o.status !== "CANCEL" && !o.registration_id && o.match_status !== "linked" ? o.notice : null,
+    fee: inOrderGroup(o, "unpaid") ? o.fee_notice ?? null : null,
+  };
 }

@@ -49,6 +49,8 @@ beforeEach(() => {
 
 const db = {
   rpc(name: string, { p }: { p: string }) {
+    if (["claim_imweb_operation", "release_imweb_operation"].includes(name))
+      return { data: true, error: null };
     if (name !== "verify_password") throw Error("unexpected RPC");
     return { data: ["admin", "user", "staff"].includes(p) ? p : null, error: null };
   },
@@ -151,7 +153,9 @@ async function call(path: string, method = "GET", input?: Row, role = "user", st
   const { Route } = await import("../src/routes/api/public/mobile-" + path + ".ts");
   const encoded = JSON.stringify(input);
   const request = new Request(
-    "http://localhost/api/public/mobile-" + path + (method === "DELETE" ? "?input=" + encodeURIComponent(encoded) : ""),
+    "http://localhost/api/public/mobile-" +
+      path +
+      (method === "DELETE" ? "?input=" + encodeURIComponent(encoded) : ""),
     {
       method,
       headers: { Authorization: "Bearer " + role },
@@ -169,7 +173,8 @@ const quick = { ...group, quick: "department", departmentId: dept };
 
 test("권한과 시즌이 맞을 때만 행사 모드 변경", async () => {
   await call("session", "GET", undefined, "invalid", 401);
-  for (const role of ["staff", "user"]) await call("session", "POST", { value: "onsite" }, role, 403);
+  for (const role of ["staff", "user"])
+    await call("session", "POST", { value: "onsite" }, role, 403);
   await call("session", "POST", { value: "onsite", seasonId: old }, "admin", 409);
   expect((await call("session")).intakeDefault).toBe("pre");
   await call("session", "POST", { value: "onsite", seasonId }, "admin");
@@ -197,10 +202,20 @@ test("세계로 부서별 등록, 담당자 상속, 다른 시즌 차단, 재등
 });
 
 test("어른성도는 비숙박 1명, 빈 명단과 지난 시즌 차단", async () => {
-  const adult = { ...group, quick: "adult", people: [{ ...student, ageGroup: "adult", lodging: false }] };
+  const adult = {
+    ...group,
+    quick: "adult",
+    people: [{ ...student, ageGroup: "adult", lodging: false }],
+  };
   await call("onsite", "POST", { ...group, people: [] }, "staff", 409);
   await call("onsite", "POST", { ...group, seasonId: old }, "user", 409);
-  await call("onsite", "POST", { ...adult, people: [{ ...student, ageGroup: "adult" }] }, "user", 409);
+  await call(
+    "onsite",
+    "POST",
+    { ...adult, people: [{ ...student, ageGroup: "adult" }] },
+    "user",
+    409,
+  );
   await call("onsite", "POST", adult);
   expect(tables.churches.at(-1)?.name).toBe("세계로교회(학생)");
   expect(tables.people[0]).toMatchObject({ lodging: false, age_group: "adult" });
@@ -228,10 +243,13 @@ test("목욕쿠폰 단가, 납부 변경, 삭제, 중복 삭제", async () => {
   const coupon = await call("bath-coupons", "POST", { name: "테스트", qty: 2 }, "staff");
   expect(coupon.amount).toBe(6000);
   const { id } = coupon;
-  expect((await call("bath-coupons", "PATCH", { id, paidTransfer: true }, "staff")).paidTransfer).toBe(true);
-  expect((await call("bath-coupons", "PATCH", { id, paidTransfer: false, paidCash: true }, "staff")).paidCash).toBe(
-    true,
-  );
+  expect(
+    (await call("bath-coupons", "PATCH", { id, paidTransfer: true }, "staff")).paidTransfer,
+  ).toBe(true);
+  expect(
+    (await call("bath-coupons", "PATCH", { id, paidTransfer: false, paidCash: true }, "staff"))
+      .paidCash,
+  ).toBe(true);
   for (const deleted of [true, false])
     expect((await call("bath-coupons", "DELETE", { id }, "admin")).deleted).toBe(deleted);
 });
@@ -251,13 +269,208 @@ test("괄호가 있는 부서도 선택할 수 있고 참가자 이름 검색은
   expect((await call("quick-onsite")).departments[0].id).toBe(dept);
   await call("onsite", "POST", quick);
   tables.people.push({ church_id: old, name: "학생" });
-  expect(await call("churches", "POST", { query: "학생" })).toEqual({ churchIds: [tables.churches.at(-1)?.id] });
+  expect(await call("churches", "POST", { query: "학생" })).toEqual({
+    churchIds: [tables.churches.at(-1)?.id],
+  });
   await call("churches", "POST", { query: "학생" }, "invalid", 401);
   await call("churches", "POST", { query: "학" }, "staff", 400);
 });
 
 test("일반사용자의 QR 체크인 취소와 사전접수 납부 변경은 서버에서 차단", async () => {
-  await call("checkin", "PUT", { token: "test-token", checkedIn: false, actualCount: null }, "user", 403);
-  await call("checkin", "PUT", { token: "test-token", checkedIn: true, actualCount: -1 }, "staff", 400);
+  await call(
+    "checkin",
+    "PUT",
+    { token: "test-token", checkedIn: false, actualCount: null },
+    "user",
+    403,
+  );
+  await call(
+    "checkin",
+    "PUT",
+    { token: "test-token", checkedIn: true, actualCount: -1 },
+    "staff",
+    400,
+  );
   await call("pre-registration-paid", "PATCH", { id: dept, paid: true }, "user", 403);
+});
+
+test("홈페이지 신청 조회와 발송 권한을 분리하고 빈 선택과 과거 시즌을 거절", async () => {
+  await call("homepage-orders", "GET", undefined, "user", 403);
+  for (const kind of ["roster", "fee"]) {
+    const input = { kind, seasonId, includeSent: false };
+    for (const role of ["user", "staff"]) {
+      await call("homepage-orders", "POST", input, role, 403);
+      await call("homepage-orders", "PUT", { ...input, version: "a".repeat(64) }, role, 403);
+    }
+    await call("homepage-orders", "POST", { ...input, orderNos: [] }, "admin", 400);
+    await call(
+      "homepage-orders",
+      "PUT",
+      { ...input, seasonId: old, version: "a".repeat(64) },
+      "admin",
+      409,
+    );
+    await call("homepage-orders", "PUT", input, "admin", 400);
+  }
+});
+
+test("명단이 연결되고 납부되면 각각 표시와 재발송 대상에서 제외하고 기록 보존", async () => {
+  for (const table of [
+    "imweb_sync_state",
+    "imweb_auto_payment_log",
+    "imweb_send_contacts",
+    "imweb_order_links",
+    "pre_registration_members",
+    "pre_registrations",
+  ])
+    tables[table] = [];
+  const manager = { church_name: "가교회", manager_name: "김담당", manager_phone: "01012345678" };
+  const key = { season_id: seasonId, order_no: "test" };
+  tables.imweb_orders = [
+    {
+      ...key,
+      ...manager,
+      order_time: "2026-01-01",
+      status: "PAY_WAIT",
+      pay_type: "cash",
+      quantity: 2,
+      total_price: 40000,
+      prod_no: [15],
+    },
+  ];
+  tables.imweb_roster_attempts = [{ ...key, status: "sent", attempted_at: "2026-01-02" }];
+  tables.imweb_fee_attempts = [{ ...key, status: "sent", attempted_at: "2026-01-02" }];
+  const read = async () => (await call("homepage-orders", "GET", undefined, "staff")).orders[0];
+  const preview = (kind: string, includeSent = true) =>
+    call("homepage-orders", "POST", { seasonId, kind, includeSent, orderNos: ["test"] }, "admin");
+  expect(await read()).toMatchObject({ rosterNotice: "sent", feeNotice: "sent", unpaid: true });
+  for (const kind of ["fee", "roster"]) {
+    expect((await preview(kind, false)).recipients).toHaveLength(0);
+    const result = await preview(kind);
+    expect(result.recipients).toHaveLength(1);
+    expect(result.resendCount).toBe(1);
+    expect(result.version).toHaveLength(64);
+  }
+  tables.pre_registrations = [
+    {
+      ...manager,
+      id: randomUUID(),
+      season_id: seasonId,
+      status: "submitted",
+      paid: false,
+      expected_fee: 40000,
+    },
+  ];
+  expect(await read()).toMatchObject({ rosterNotice: null, feeNotice: "sent" });
+  expect((await preview("roster")).recipients).toHaveLength(0);
+  tables.pre_registrations[0].paid = true;
+  expect(await read()).toMatchObject({ rosterNotice: null, feeNotice: null, unpaid: false });
+  expect((await preview("fee")).recipients).toHaveLength(0);
+  tables.pre_registrations = [];
+  tables.imweb_orders[0].status = "STANDBY";
+  expect(await read()).toMatchObject({ rosterNotice: "sent", feeNotice: null, unpaid: false });
+  tables.imweb_orders[0].status = "CANCEL";
+  expect(await read()).toMatchObject({ rosterNotice: null, feeNotice: null });
+  expect(tables.imweb_roster_attempts.length + tables.imweb_fee_attempts.length).toBe(2);
+});
+
+test("동명 교회의 같은 시즌 주소와 양쪽 명단을 비교하고 중복 이름을 한 명씩만 대응", async () => {
+  const { loadChurchCandidates } = await import("../src/lib/pre-registration-confirm.server");
+  const id = randomUUID();
+  const church_id = randomUUID();
+  tables.churches = [
+    { id: church_id, season_id: seasonId, name: "가 교회" },
+    { id: randomUUID(), season_id: old, name: "가교회" },
+  ];
+  tables.pre_registrations = [
+    { id, season_id: seasonId, church_name: "가교회", road_address: "사랑로 12" },
+    { id: randomUUID(), season_id: seasonId, church_id, road_address: "사랑로12" },
+    { id: randomUUID(), season_id: old, church_id, road_address: "다른로 33" },
+  ];
+  tables.people = [
+    { church_id, name: "김하늘" },
+    { church_id, name: "가영" },
+  ];
+  tables.pre_registration_members = [
+    { pre_registration_id: id, name: "김 하늘" },
+    { pre_registration_id: id, name: "김하늘" },
+  ];
+  const read = () => loadChurchCandidates(db as any, id);
+  const result = await read();
+  expect(result).toHaveLength(1);
+  expect(result[0]).toMatchObject({
+    exact: true,
+    peopleCount: 2,
+    address: { verdict: "주소 일치" },
+    names: { count: 1 },
+  });
+  tables.pre_registrations[1].road_address = "사랑로 15";
+  expect((await read())[0].address.verdict).toBe("주소 다름");
+  tables.pre_registrations[1].road_address = null;
+  expect((await read())[0].address.verdict).toBe("주소 확인 불가");
+});
+
+test("모의 발송은 안내별 템플릿을 사용하고 변경된 미리보기와 중복 발송을 차단", async () => {
+  const settings = {
+    SOLAPI_API_KEY: "test",
+    SOLAPI_API_SECRET: "test",
+    SOLAPI_PF_ID: "test",
+    SOLAPI_TEMPLATE_ID_ROSTER: "roster",
+    SOLAPI_TEMPLATE_ID_FEE: "fee",
+    SOLAPI_ROSTER_ENABLED: "on",
+    SOLAPI_FEE_ENABLED: "on",
+  };
+  const saved = new Map(Object.keys(settings).map((k) => [k, process.env[k]]));
+  const previous = globalThis.fetch;
+  const calls: string[] = [];
+  globalThis.fetch = (async (_url: unknown, init: RequestInit) => {
+    calls.push(JSON.parse(String(init.body)).messages[0].kakaoOptions.templateId);
+    return Response.json({ messageList: [{ statusCode: "2000", messageId: "fake" }] });
+  }) as typeof fetch;
+  try {
+    Object.assign(process.env, settings);
+    for (const table of [
+      "imweb_auto_payment_log",
+      "imweb_send_contacts",
+      "imweb_order_links",
+      "pre_registration_members",
+      "pre_registrations",
+      "imweb_roster_attempts",
+      "imweb_fee_attempts",
+    ])
+      tables[table] = [];
+    tables.imweb_sync_state = [{ season_id: seasonId, synced_at: new Date().toISOString() }];
+    const order = {
+      season_id: seasonId,
+      order_no: "mock",
+      church_name: "가교회",
+      manager_name: "김담당",
+      manager_phone: "01012345678",
+      order_time: "2026-01-01",
+      status: "PAY_WAIT",
+      pay_type: "cash",
+      quantity: 2,
+      total_price: 40000,
+      prod_no: [15],
+    };
+    tables.imweb_orders = [order];
+    for (const kind of ["roster", "fee"]) {
+      const input = { seasonId, kind, includeSent: false };
+      const { version } = await call("homepage-orders", "POST", input, "admin");
+      order.status = "CANCEL";
+      await call("homepage-orders", "PUT", { ...input, version }, "admin", 409);
+      order.status = "PAY_WAIT";
+      expect(await call("homepage-orders", "PUT", { ...input, version }, "admin")).toEqual({
+        sent: 1,
+        failed: 0,
+      });
+      await call("homepage-orders", "PUT", { ...input, version }, "admin", 409);
+    }
+    expect(calls).toEqual(["roster", "fee"]);
+  } finally {
+    globalThis.fetch = previous;
+    for (const [key, value] of saved)
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+  }
 });

@@ -36,9 +36,10 @@ export default function PreRegConfirmScreen() {
 
   const reg = data?.reg ?? null;
   const candidates = data?.candidates ?? [];
-  // 웹과 같은 기본값: 비슷한 이름의 교회가 있으면 첫 후보에 연결, 없으면 새 교회.
+  const comparison = candidates.find(c => c.id === picked) ?? candidates[0];
   useEffect(() => {
-    if (data && picked === null) setPicked(data.candidates[0]?.id ?? NEW);
+    if (data && (data.reg?.linked || !data.candidates.length)) setPicked(NEW);
+    else if (data && picked !== NEW && !data.candidates.some(c => c.id === picked)) setPicked(null);
   }, [data, picked]);
 
   const first = !!reg && !reg.linked && reg.status !== "applied" && !reg.appliedAt;
@@ -114,12 +115,31 @@ export default function PreRegConfirmScreen() {
                   <Group>
                     {candidates.map((c) => (
                       <View key={c.id}>
-                        {choice(c.id, `${c.name}에 합치기`, `${c.exact ? "이름 일치" : "이름 비슷함"} · 현재 ${c.peopleCount}명${c.denomination ? ` · ${c.denomination}` : ""}`)}
+                        {choice(c.id, `${c.name}에 합치기`, `${c.exact ? "이름 일치" : "이름 비슷함"} · ${c.address.verdict} · 현재 ${c.peopleCount}명${c.denomination ? ` · ${c.denomination}` : ""}`)}
                         <Divider />
                       </View>
                     ))}
                     {choice(NEW, "새 교회로 등록", candidates.length ? "위 교회와 다른 교회일 때" : "같은 이름의 교회가 아직 없습니다")}
                   </Group>
+                  {comparison && picked !== NEW ? (
+                    <View className="mt-3 gap-2 rounded-card bg-card p-inset">
+                      <Text className="font-semibold text-foreground">{comparison.address.verdict} · 이름 겹침 {comparison.names.count}명</Text>
+                      <View className="flex-row gap-3">
+                        {(["incoming","existing"] as const).map(side => (
+                          <View key={side} className="flex-1 gap-1">
+                            <Text className="font-semibold text-foreground">{side === "incoming" ? "신청" : "기존"} · {comparison.names[side].length}명</Text>
+                            <Text className="text-foreground">{side === "incoming" ? reg.churchName : comparison.name}</Text>
+                            <Text className="text-[13px] text-muted-foreground">{comparison.address[side]}</Text>
+                            <View className="flex-row flex-wrap gap-1">
+                              {comparison.names[side].map((m,i) => <Text key={i} className={m.overlap ? "rounded bg-orange-100 px-1 font-bold text-orange-900" : "px-1 text-foreground"}>{m.name}</Text>)}
+                            </View>
+                          </View>
+                        ))}
+                      </View>
+                      <Text className="text-[13px] text-muted-foreground">강조한 이름은 동명이인일 수 있습니다. 합쳐도 중복은 자동 삭제되지 않습니다.</Text>
+                      {!picked ? <Text className="text-primary">합칠 교회 또는 새 교회 등록을 선택하세요.</Text> : null}
+                    </View>
+                  ) : null}
                 </View>
               )}
 

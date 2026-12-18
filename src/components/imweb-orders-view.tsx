@@ -31,6 +31,7 @@ import {
   type OrderGroupFilter,
   isMissingRoster,
   paymentLabel,
+  visibleNotices,
   filterOrderRows,
   filterExcelOrderRows,
   unpaidOrderSyncStatus,
@@ -675,14 +676,14 @@ export function ImwebOrdersView(props: OrdersViewProps) {
                         <Link2 className="h-3 w-3" />
                         {o.registration_id ? "연결 변경" : "연결"}
                       </Button>
-                      {o.fee_notice && (
+                      {visibleNotices(o).fee && o.fee_notice && (
                         <div className="flex flex-col items-start gap-1">
                           <Badge
                             variant="secondary"
                             title={o.fee_notice.reason ?? undefined}
                             className={`whitespace-nowrap ${
                               o.fee_notice.status === "sent"
-                                ? "bg-chart-2/15 text-chart-2"
+                                ? "bg-orange-100 text-orange-900"
                                 : o.fee_notice.status === "failed"
                                   ? "bg-destructive/10 text-destructive"
                                   : "bg-chart-1/15 text-chart-1"
@@ -699,24 +700,24 @@ export function ImwebOrdersView(props: OrdersViewProps) {
                           </div>
                         </div>
                       )}
-                      {o.notice && (
+                      {visibleNotices(o).roster && o.notice && (
                         <div className="flex flex-col items-start gap-1">
                           <Badge
                             variant="secondary"
                             title={o.notice.reason ?? undefined}
                             className={`whitespace-nowrap ${
                               o.notice.status === "sent"
-                                ? "bg-chart-2/15 text-chart-2"
+                                ? "bg-violet-100 text-violet-900"
                                 : o.notice.status === "failed"
                                   ? "bg-destructive/10 text-destructive"
                                   : "bg-chart-1/15 text-chart-1"
                             }`}
                           >
                             {o.notice.status === "sent"
-                              ? "안내 발송됨"
+                              ? "명단 안내 발송됨"
                               : o.notice.status === "sending"
-                                ? "발송 확인 중"
-                                : "발송 실패"}
+                                ? "명단 안내 확인 중"
+                                : "명단 안내 발송 실패"}
                           </Badge>
                           {o.notice.attempted_at && (
                             <div className="whitespace-nowrap text-xs text-muted-foreground">

@@ -4,6 +4,8 @@ import { z } from "zod/v4";
 import { apiError, apiGet, apiHandlers, apiPatch, apiPost } from "@/lib/api-route";
 import { adminDb, friendly, requireSeason, requireStaff, type Db } from "@/lib/mobile-api.server";
 
+const Names = z.array(z.object({ name: z.string(), overlap: z.boolean() }));
+
 /** 활성 시즌 접수인지 먼저 확인한다 (과거 시즌은 앱에서 바꾸지 않는다). */
 async function requireActiveRegistration(db: Db, id: string) {
   const season = await requireSeason(db);
@@ -21,6 +23,8 @@ export const Route = createFileRoute("/api/public/mobile-pre-registrations/$id")
         output: z.object({
           candidates: z.array(z.object({
             id: z.string(), name: z.string(), denomination: z.string().nullable(), peopleCount: z.number(), exact: z.boolean(),
+            address: z.object({ incoming: z.string(), existing: z.string(), verdict: z.string() }),
+            names: z.object({ incoming: Names, existing: Names, count: z.number() }),
           })),
         }),
         handler: async ({ input, userId }) => {

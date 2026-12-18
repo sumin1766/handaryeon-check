@@ -1,3 +1,4 @@
+import { compareChurchAddresses, compareNames } from "./church-comparison";
 // 사전접수 확정(운영 이관) · 재확정 · 납부 체크의 처리 본문.
 // 권한 확인은 호출하는 쪽(웹 서버 함수 / 모바일 API)에서 끝낸 뒤 서버 키 db 를 넘긴다.
 // 웹과 앱이 같은 본문을 쓰므로 규칙이 서로 달라질 수 없다.
@@ -26,22 +27,25 @@ export type ChurchCandidate = {
   denomination: string | null;
   peopleCount: number;
   exact: boolean;
+  address: ReturnType<typeof compareChurchAddresses>;
+  names: ReturnType<typeof compareNames>;
 };
 
 /** 확정 시 '기존 교회 연결' 후보 (활성 시즌 churches 유사검색). */
 export async function loadChurchCandidates(db: Db, id: string): Promise<ChurchCandidate[]> {
     const { data: reg } = await db
       .from("pre_registrations")
-      .select("id, season_id, church_name")
+      .select("id, season_id, church_name, road_address, region_sido, region_sigungu")
       .eq("id", id)
       .maybeSingle();
     if (!reg) throw new Error("사전접수 건을 찾을 수 없습니다.");
 
-    const { data: churches } = await db
+    const { data: churches, error: churchError } = await db
       .from("churches")
       .select("id, name, denomination")
       .eq("season_id", reg.season_id);
 
+    if (churchError) throw churchError;
     const target = normChurch(reg.church_name);
     const matched = (churches ?? []).filter((c) => {
       const n = normChurch(c.name);
@@ -51,19 +55,36 @@ export async function loadChurchCandidates(db: Db, id: string): Promise<ChurchCa
     if (!matched.length) return [];
 
     const ids = matched.map((c) => c.id);
-    const { data: people } = await db.from("people").select("church_id").in("church_id", ids);
-    const counts = new Map<string, number>();
-    for (const p of people ?? []) counts.set(p.church_id, (counts.get(p.church_id) ?? 0) + 1);
-
-    return matched
-      .map((c) => ({
-        id: c.id,
-        name: c.name,
-        denomination: c.denomination ?? null,
-        peopleCount: counts.get(c.id) ?? 0,
+    async function pages<T>(read: (start: number) => PromiseLike<{ data: T[] | null; error: unknown }>) {
+      const rows: T[] = [];
+      for (let i = 0;; i += 1000) {
+        const { data, error } = await read(i);
+        if (error) throw error;
+        rows.push(...(data ?? []));
+        if (!data || data.length < 1000) return rows;
+      }
+    }
+    const incoming = await pages(i => db.from("pre_registration_members").select("name")
+      .eq("pre_registration_id", id).order("id").range(i,i+999));
+    const result: ChurchCandidate[] = [];
+    for (let offset = 0; offset < ids.length; offset += 100) {
+      const batch = ids.slice(offset, offset+100);
+      const [people, linked] = await Promise.all([
+        pages(i => db.from("people").select("church_id,name").in("church_id",batch).order("id").range(i,i+999)),
+        pages(i => db.from("pre_registrations").select("id,church_id,road_address,region_sido,region_sigungu")
+          .eq("season_id", reg.season_id).in("church_id",batch).order("id").range(i,i+999)),
+      ]);
+      for (const c of matched.slice(offset,offset+100)) {
+        const names = compareNames(incoming.map(m => m.name), people.filter(p => p.church_id === c.id).map(p => p.name));
+        result.push({
+          id: c.id, name: c.name, denomination: c.denomination ?? null,
+          peopleCount: names.existing.length, names,
+          address: compareChurchAddresses(reg, linked.filter(r => r.church_id === c.id && r.id !== id)),
         exact: normChurch(c.name) === target,
-      }))
-      .sort((a, b) => Number(b.exact) - Number(a.exact) || a.name.localeCompare(b.name, "ko"));
+        });
+      }
+    }
+    return result.sort((a, b) => Number(b.exact) - Number(a.exact) || a.name.localeCompare(b.name, "ko"));
 }
 
 export const confirmInputSchema = z.object({
