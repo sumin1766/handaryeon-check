@@ -1,11 +1,10 @@
 // Gesture handler must load before navigation modules (Expo Router requirement).
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "../global.css";
-import Constants from "expo-constants";
+import { applyAppearance, readAppearance } from "@/lib/appearance";
 import { Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { colorScheme } from "nativewind";
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useState } from "react";
 import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -27,8 +26,6 @@ import { ToastHost } from "../components/ui/Toast";
 declare const document: {
   documentElement: { classList: { toggle(token: string, force?: boolean): void } };
 };
-
-const userInterfaceStyle = Constants.expoConfig?.userInterfaceStyle ?? "light";
 
 // A screen opened directly by a reload gets the home screen under it, so back works.
 // Resolved from existing routes: an anchor naming a missing route throws on launch.
@@ -78,10 +75,15 @@ export default function RootLayout() {
   const scheme = useAppColorScheme();
   const entranceReady = useEntranceReady();
 
+  const [themeReady, setThemeReady] = useState(false);
   useLayoutEffect(() => {
-    // Native applies app.json's userInterfaceStyle itself; on web nothing reads it, so seed NativeWind's store.
-    if (Platform.OS !== "web") return;
-    colorScheme.set(userInterfaceStyle === "automatic" ? "system" : userInterfaceStyle);
+    let active = true;
+    void readAppearance().then((choice) => {
+      if (!active) return;
+      applyAppearance(choice, false);
+      setThemeReady(true);
+    });
+    return () => { active = false; };
   }, []);
 
   useLayoutEffect(() => {
@@ -91,7 +93,7 @@ export default function RootLayout() {
   }, [scheme]);
 
   // A few milliseconds on Android and web, while storage answers which screens have had their entrance.
-  if (!entranceReady) return null;
+  if (!themeReady || !entranceReady) return null;
 
   return (
     // Native gesture components need this root, and Expo Router does not provide it.
@@ -104,7 +106,7 @@ export default function RootLayout() {
                 <LovablePreviewTextSelection />
                 <ReduceMotionSync />
                 <OSBridge />
-                <StatusBar style="auto" />
+                <StatusBar style={scheme === "dark" ? "light" : "dark"} />
                 <ExpandHost>
                   <LovableApiGate>
                     <SessionGate>

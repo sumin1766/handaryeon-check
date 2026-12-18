@@ -1,3 +1,4 @@
+import { CampBackground } from "@/components/app/CampBackground";
 import { Stack } from "expo-router";
 import { useState } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, View } from "react-native";
@@ -74,6 +75,7 @@ export default function PlacesScreen() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"} className="bg-background">
+      <CampBackground />
       <Stack.Screen options={{ headerShown: true, title: "장소배치", headerBackTitle: "더보기" }} />
       <FlatList
         data={places}

@@ -6,7 +6,7 @@
    from the web admin (#4f378a), on a faintly violet ground; every text pairing clears 4.5:1. */
 @layer base {
   :root {
-    --background: 251 248 255;
+    --background: 253 247 255;
     --foreground: 29 27 32;
     --card: 255 255 255;
     --card-foreground: 29 27 32;

@@ -1,3 +1,4 @@
+import { CampBackground } from "@/components/app/CampBackground";
 import { Stack } from "expo-router";
 import { useState } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, RefreshControl, View } from "react-native";
@@ -114,6 +115,7 @@ export default function BathScreen() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"} className="bg-background">
+      <CampBackground />
       <Stack.Screen options={{ headerShown: true, title: "목욕쿠폰", headerBackTitle: "더보기" }} />
       <FlatList
         data={coupons}

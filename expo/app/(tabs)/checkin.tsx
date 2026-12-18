@@ -1,3 +1,4 @@
+import { CampBackground } from "@/components/app/CampBackground";
 import { useFocusEffect } from "expo-router";
 import { apiMessage } from "@/lib/api-message";
 import { useCallback, useRef, useState } from "react";
@@ -92,6 +93,7 @@ export default function CheckinScreen() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"} className="bg-background">
+      <CampBackground />
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentInsetAdjustmentBehavior="automatic"

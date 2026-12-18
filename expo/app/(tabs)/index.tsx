@@ -1,3 +1,4 @@
+import { CampBackground } from "@/components/app/CampBackground";
 import { useCallback } from "react";
 import { router, useFocusEffect } from "expo-router";
 import { AppState, Pressable, RefreshControl, ScrollView, View } from "react-native";
@@ -88,67 +89,70 @@ export default function DashboardScreen() {
   const churches = data?.churchCount ?? 0;
 
   return (
-    <ScrollView
-      className="flex-1 bg-background"
-      contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={{ paddingTop: insets.top, paddingBottom: insets.bottom + 32, paddingHorizontal: 20 }}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.primary} />}
-    >
-      <View style={readable}>
-        <ScreenTitle title="대시보드" caption={session?.season?.name ?? "활성 시즌 없음"} />
+    <>
+      <CampBackground />
+      <ScrollView
+        className="flex-1"
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={{ paddingTop: insets.top, paddingBottom: insets.bottom + 32, paddingHorizontal: 20 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.primary} />}
+      >
+        <View style={readable}>
+          <ScreenTitle title="대시보드" caption={session?.season?.name ?? "활성 시즌 없음"} />
 
-        {!session?.season ? <Notice>활성 시즌이 없습니다. 웹 설정에서 시즌을 활성화하면 현황이 표시됩니다.</Notice> : null}
-        {failed && data ? <Notice>새로고침에 실패해 이전 현황을 표시합니다. 아래로 당겨 다시 시도하세요.</Notice> : null}
-        {failed && !data ? <LoadFailed what="현황" onRetry={() => void reload()} /> : null}
+          {!session?.season ? <Notice>활성 시즌이 없습니다. 웹 설정에서 시즌을 활성화하면 현황이 표시됩니다.</Notice> : null}
+          {failed && data ? <Notice>새로고침에 실패해 이전 현황을 표시합니다. 아래로 당겨 다시 시도하세요.</Notice> : null}
+          {failed && !data ? <LoadFailed what="현황" onRetry={() => void reload()} /> : null}
 
-        {/* 도착 현황: 현장에서 가장 자주 확인하는 한 가지 */}
-        <View className="gap-item pb-group pt-stack">
-          <View className="flex-row items-baseline gap-stack">
-            <Text
-              className={loading && !data ? "text-[64px] font-bold leading-[72px] text-muted-foreground" : "text-[64px] font-bold leading-[72px] text-primary"}
-              style={{ fontVariant: ["tabular-nums"] }}
-            >
-              {loading && !data ? "–" : arrived}
-            </Text>
-            <Text className="text-[22px] font-semibold text-foreground">{`/ ${churches} 교회 도착`}</Text>
-          </View>
-          <Meter label="도착한 교회" value={arrived} max={Math.max(churches, 1)} valueText={`${churches}곳 중 ${arrived}곳 도착`} bare />
-          <Text className="text-[15px] text-muted-foreground">{`도착 인원 ${(data?.actualTotal ?? 0).toLocaleString("ko-KR")}명 · 접수 인원 ${(data?.peopleTotal ?? 0).toLocaleString("ko-KR")}명`}</Text>
-        </View>
-
-        <SectionTitle>접수 인원</SectionTitle>
-        <Group className="mb-group">
-          <View className="flex-row gap-item px-inset py-inset">
-            <Figure label="전체" value={data?.peopleTotal ?? 0} unit="명" />
-            <Figure label="숙박" value={data?.lodgingTotal ?? 0} unit="명" />
-            <Figure label="비숙박" value={data?.nonLodgingTotal ?? 0} unit="명" />
-          </View>
-          <Divider />
-          <View className="flex-row items-center px-inset pt-item">
-            <View className="w-[64px]" />
-            {COLUMNS.map((c) => (
-              <Text key={c.key} className="flex-1 text-right text-[13px] text-muted-foreground">
-                {c.label}
+          {/* 도착 현황: 현장에서 가장 자주 확인하는 한 가지 */}
+          <View className="gap-item pb-group pt-stack">
+            <View className="flex-row items-baseline gap-stack">
+              <Text
+                className={loading && !data ? "text-[64px] font-bold leading-[72px] text-muted-foreground" : "text-[64px] font-bold leading-[72px] text-primary"}
+                style={{ fontVariant: ["tabular-nums"] }}
+              >
+                {loading && !data ? "–" : arrived}
               </Text>
-            ))}
-            <Text className="w-[56px] text-right text-[13px] text-muted-foreground">합계</Text>
+              <Text className="text-[22px] font-semibold text-foreground">{`/ ${churches} 교회 도착`}</Text>
+            </View>
+            <Meter label="도착한 교회" value={arrived} max={Math.max(churches, 1)} valueText={`${churches}곳 중 ${arrived}곳 도착`} bare />
+            <Text className="text-[15px] text-muted-foreground">{`도착 인원 ${(data?.actualTotal ?? 0).toLocaleString("ko-KR")}명 · 접수 인원 ${(data?.peopleTotal ?? 0).toLocaleString("ko-KR")}명`}</Text>
           </View>
-          <MatrixRow label="숙박" cells={data?.lodging ?? { maleStudent: 0, femaleStudent: 0, maleAdult: 0, femaleAdult: 0 }} total={data?.lodgingTotal ?? 0} />
-          <Divider />
-          <MatrixRow label="비숙박" cells={data?.nonLodging ?? { maleStudent: 0, femaleStudent: 0, maleAdult: 0, femaleAdult: 0 }} total={data?.nonLodgingTotal ?? 0} />
-        </Group>
 
-        <SectionTitle>{`사전접수 ${data?.preRegistrations.total ?? 0}건`}</SectionTitle>
-        <Group>
-          <StatusRow filter="submitted" label="검토대기" count={data?.preRegistrations.submitted ?? 0} tone="warn" />
-          <Divider />
-          <StatusRow filter="needs_review" label="재검토 필요" count={data?.preRegistrations.needsReview ?? 0} tone="warn" />
-          <Divider />
-          <StatusRow filter="unpaid" label="회비 미납" count={data?.preRegistrations.unpaid ?? 0} tone="warn" />
-          <Divider />
-          <StatusRow filter="applied" label="확정" count={data?.preRegistrations.applied ?? 0} tone="neutral" />
-        </Group>
-      </View>
-    </ScrollView>
+          <SectionTitle>접수 인원</SectionTitle>
+          <Group className="mb-group">
+            <View className="flex-row gap-item px-inset py-inset">
+              <Figure label="전체" value={data?.peopleTotal ?? 0} unit="명" />
+              <Figure label="숙박" value={data?.lodgingTotal ?? 0} unit="명" />
+              <Figure label="비숙박" value={data?.nonLodgingTotal ?? 0} unit="명" />
+            </View>
+            <Divider />
+            <View className="flex-row items-center px-inset pt-item">
+              <View className="w-[64px]" />
+              {COLUMNS.map((c) => (
+                <Text key={c.key} className="flex-1 text-right text-[13px] text-muted-foreground">
+                  {c.label}
+                </Text>
+              ))}
+              <Text className="w-[56px] text-right text-[13px] text-muted-foreground">합계</Text>
+            </View>
+            <MatrixRow label="숙박" cells={data?.lodging ?? { maleStudent: 0, femaleStudent: 0, maleAdult: 0, femaleAdult: 0 }} total={data?.lodgingTotal ?? 0} />
+            <Divider />
+            <MatrixRow label="비숙박" cells={data?.nonLodging ?? { maleStudent: 0, femaleStudent: 0, maleAdult: 0, femaleAdult: 0 }} total={data?.nonLodgingTotal ?? 0} />
+          </Group>
+
+          <SectionTitle>{`사전접수 ${data?.preRegistrations.total ?? 0}건`}</SectionTitle>
+          <Group>
+            <StatusRow filter="submitted" label="검토대기" count={data?.preRegistrations.submitted ?? 0} tone="warn" />
+            <Divider />
+            <StatusRow filter="needs_review" label="재검토 필요" count={data?.preRegistrations.needsReview ?? 0} tone="warn" />
+            <Divider />
+            <StatusRow filter="unpaid" label="회비 미납" count={data?.preRegistrations.unpaid ?? 0} tone="warn" />
+            <Divider />
+            <StatusRow filter="applied" label="확정" count={data?.preRegistrations.applied ?? 0} tone="neutral" />
+          </Group>
+        </View>
+      </ScrollView>
+    </>
   );
 }

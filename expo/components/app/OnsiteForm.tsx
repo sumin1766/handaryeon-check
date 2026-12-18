@@ -1,3 +1,4 @@
+import { CampBackground } from "@/components/app/CampBackground";
 import { useRouter } from "expo-router";
 import { type ReactElement, useMemo, useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
@@ -107,6 +108,7 @@ export function OnsiteForm({ header }: { header: ReactElement }) {
       behavior={Platform.OS === "ios" ? "padding" : "height"}
       className="bg-background"
     >
+      <CampBackground />
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentInsetAdjustmentBehavior="automatic"

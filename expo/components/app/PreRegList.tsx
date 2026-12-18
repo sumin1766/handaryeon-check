@@ -1,3 +1,4 @@
+import { CampBackground } from "@/components/app/CampBackground";
 import { router } from "expo-router";
 import { type ReactElement, useMemo, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, View } from "react-native";
@@ -68,6 +69,7 @@ export function PreRegList({ header, initial }: { header: ReactElement; initial:
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"} className="bg-background">
+      <CampBackground />
       <FlatList
         data={shown}
         keyExtractor={(r) => r.id}

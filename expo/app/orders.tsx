@@ -1,3 +1,4 @@
+import { CampBackground } from "@/components/app/CampBackground";
 import { Stack } from "expo-router";
 import { useMemo, useState } from "react";
 import { FlatList, Linking, Pressable, RefreshControl, View } from "react-native";
@@ -72,9 +73,10 @@ export default function OrdersScreen() {
 
   return (
     <>
+      <CampBackground />
       <Stack.Screen options={{ headerShown: true, title: "홈페이지 신청", headerBackTitle: "더보기" }} />
       <FlatList
-        className="flex-1 bg-background"
+        className="flex-1"
         data={orders}
         keyExtractor={(o) => o.orderNo}
         renderItem={renderItem}

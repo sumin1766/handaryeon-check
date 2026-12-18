@@ -1,3 +1,4 @@
+import { CampBackground } from "@/components/app/CampBackground";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
@@ -83,9 +84,10 @@ export default function PreRegConfirmScreen() {
 
   return (
     <>
+      <CampBackground />
       <Stack.Screen options={{ headerShown: true, title: reg?.linked ? "재확정" : "확정", headerBackTitle: "접수" }} />
       <ScrollView
-        className="flex-1 bg-background"
+        className="flex-1"
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ paddingBottom: insets.bottom + 32, paddingHorizontal: 20, paddingTop: 16 }}
       >

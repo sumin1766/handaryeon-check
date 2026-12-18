@@ -1,9 +1,9 @@
+import { CampBackground } from "@/components/app/CampBackground";
 import { Fragment, type ReactNode, useEffect } from "react";
 import { AppState, View } from "react-native";
 
 import { Button } from "@/components/ui/Button";
 import { Text } from "@/components/ui/Text";
-import { applyAppearance, readAppearance } from "@/lib/appearance";
 import { bootSession, refreshSession, useSession } from "@/lib/session";
 
 import { LoginScreen } from "./LoginScreen";
@@ -13,9 +13,6 @@ export function SessionGate({ children }: { children: ReactNode }) {
   const session = useSession();
 
   useEffect(() => {
-    void readAppearance().then((a) => {
-      if (a !== "system") applyAppearance(a, false);
-    });
     void bootSession();
     const sub = AppState.addEventListener("change", (s) => {
       if (s === "active") void refreshSession();
@@ -27,6 +24,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
   if (session.status === "locked") return <LoginScreen />;
   return (
     <View className="flex-1 items-center justify-center gap-item bg-background p-margin">
+      <CampBackground />
       <Text className="text-[28px] font-bold text-foreground">한다련 캠프</Text>
       {session.status === "unreachable" ? (
         <>

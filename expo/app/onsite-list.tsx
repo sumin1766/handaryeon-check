@@ -1,3 +1,4 @@
+import { CampBackground } from "@/components/app/CampBackground";
 import { Stack, useRouter } from "expo-router";
 import { FlatList, Pressable, RefreshControl, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -38,9 +39,10 @@ export default function OnsiteListScreen() {
 
   return (
     <>
+      <CampBackground />
       <Stack.Screen options={{ headerShown: true, title: "현장접수 목록", headerBackTitle: "접수" }} />
       <FlatList
-        className="flex-1 bg-background"
+        className="flex-1"
         data={churches}
         keyExtractor={(c) => c.id}
         renderItem={renderItem}

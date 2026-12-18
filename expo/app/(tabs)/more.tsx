@@ -1,3 +1,4 @@
+import { CampBackground } from "@/components/app/CampBackground";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useEffect, useState } from "react";
@@ -40,7 +41,7 @@ export default function MoreScreen() {
   const router = useRouter();
   const session = useReadySession();
   const [switching, setSwitching] = useState(false);
-  const [appearance, setAppearance] = useState<Appearance>("system");
+  const [appearance, setAppearance] = useState<Appearance>("light");
 
   useEffect(() => {
     void readAppearance().then(setAppearance);
@@ -57,94 +58,97 @@ export default function MoreScreen() {
   const base = session.webUrl?.replace(/\/$/, "") ?? null;
 
   return (
-    <ScrollView
-      className="flex-1 bg-background"
-      contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={{ paddingTop: insets.top, paddingBottom: insets.bottom + 32, paddingHorizontal: 20 }}
-    >
-      <View style={readable}>
-        <ScreenTitle title="더보기" />
+    <>
+      <CampBackground />
+      <ScrollView
+        className="flex-1"
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={{ paddingTop: insets.top, paddingBottom: insets.bottom + 32, paddingHorizontal: 20 }}
+      >
+        <View style={readable}>
+          <ScreenTitle title="더보기" />
 
-        <Group className="mb-group">
-          <InfoRow label="시즌" value={session.season?.name ?? "활성 시즌 없음"} />
-          <Divider />
-          <InfoRow label="내 권한" value={ROLE_LABELS[session.role]} />
-        </Group>
+          <Group className="mb-group">
+            <InfoRow label="시즌" value={session.season?.name ?? "활성 시즌 없음"} />
+            <Divider />
+            <InfoRow label="내 권한" value={ROLE_LABELS[session.role]} />
+          </Group>
 
-        {session.role === "admin" ? (
-          <View className="mb-group">
-            <SectionTitle>행사 운영</SectionTitle>
-            <Group className="px-inset py-stack">
-              <Toggle
-                label="행사 기간 모드"
-                detail="켜면 모든 스태프의 4번 탭이 현장접수로 열립니다"
-                disabled={switching || !session.season}
-                value={session.intakeDefault === "onsite"}
-                onChange={(on) => {
-                  setSwitching(true);
-                  void changeIntakeDefault(on ? "onsite" : "pre").then((ok) =>
-                    toast.show({ message: ok ? (on ? "4번 탭이 현장접수로 열립니다" : "4번 탭이 사전접수로 열립니다") : "설정을 바꾸지 못했습니다" }),
-                  ).finally(() => setSwitching(false));
-                }}
-              />
-            </Group>
-          </View>
-        ) : null}
+          {session.role === "admin" ? (
+            <View className="mb-group">
+              <SectionTitle>행사 운영</SectionTitle>
+              <Group className="px-inset py-stack">
+                <Toggle
+                  label="행사 기간 모드"
+                  detail="켜면 모든 스태프의 4번 탭이 현장접수로 열립니다"
+                  disabled={switching || !session.season}
+                  value={session.intakeDefault === "onsite"}
+                  onChange={(on) => {
+                    setSwitching(true);
+                    void changeIntakeDefault(on ? "onsite" : "pre").then((ok) =>
+                      toast.show({ message: ok ? (on ? "4번 탭이 현장접수로 열립니다" : "4번 탭이 사전접수로 열립니다") : "설정을 바꾸지 못했습니다" }),
+                    ).finally(() => setSwitching(false));
+                  }}
+                />
+              </Group>
+            </View>
+          ) : null}
 
-        {staff ? (
-          <View className="mb-group">
-            <SectionTitle>관리 메뉴</SectionTitle>
-            <Group>
-              {APP_MENUS.map((m, i) => (
-                <View key={m.path}>
-                  {i > 0 ? <Divider /> : null}
-                  <NavRow title={m.title} detail={m.detail} onPress={() => router.push(m.path)} />
-                </View>
-              ))}
-            </Group>
-            <Text className="pt-stack text-[13px] text-muted-foreground">접수시트의 도착 체크와 명단 수정은 명단 탭에서 교회를 눌러 합니다.</Text>
-          </View>
-        ) : null}
-
-        {staff ? (
-          <View className="mb-group">
-            <SectionTitle>웹 화면으로 열리는 메뉴</SectionTitle>
-            {base ? (
+          {staff ? (
+            <View className="mb-group">
+              <SectionTitle>관리 메뉴</SectionTitle>
               <Group>
-                {menus.map((m, i) => (
+                {APP_MENUS.map((m, i) => (
                   <View key={m.path}>
                     {i > 0 ? <Divider /> : null}
-                    <NavRow title={m.title} onPress={() => void WebBrowser.openBrowserAsync(`${base}${m.path}`)} />
+                    <NavRow title={m.title} detail={m.detail} onPress={() => router.push(m.path)} />
                   </View>
                 ))}
               </Group>
-            ) : (
-              <Notice>웹 관리 화면 주소를 확인하지 못했습니다.</Notice>
-            )}
-            <Text className="pt-stack text-[13px] text-muted-foreground">웹 화면에서는 운영 비밀번호를 한 번 더 입력합니다.</Text>
+              <Text className="pt-stack text-[13px] text-muted-foreground">접수시트의 도착 체크와 명단 수정은 명단 탭에서 교회를 눌러 합니다.</Text>
+            </View>
+          ) : null}
+
+          {staff ? (
+            <View className="mb-group">
+              <SectionTitle>웹 화면으로 열리는 메뉴</SectionTitle>
+              {base ? (
+                <Group>
+                  {menus.map((m, i) => (
+                    <View key={m.path}>
+                      {i > 0 ? <Divider /> : null}
+                      <NavRow title={m.title} onPress={() => void WebBrowser.openBrowserAsync(`${base}${m.path}`)} />
+                    </View>
+                  ))}
+                </Group>
+              ) : (
+                <Notice>웹 관리 화면 주소를 확인하지 못했습니다.</Notice>
+              )}
+              <Text className="pt-stack text-[13px] text-muted-foreground">웹 화면에서는 운영 비밀번호를 한 번 더 입력합니다.</Text>
+            </View>
+          ) : null}
+
+          <SectionTitle>화면 모드</SectionTitle>
+          <View className="mb-group">
+            <SegmentedControl<Appearance>
+              options={[
+                { label: "시스템", value: "system" },
+                { label: "라이트", value: "light" },
+                { label: "다크", value: "dark" },
+              ]}
+              value={appearance}
+              onChange={(v) => {
+                setAppearance(v);
+                applyAppearance(v);
+              }}
+            />
           </View>
-        ) : null}
 
-        <SectionTitle>화면 모드</SectionTitle>
-        <View className="mb-group">
-          <SegmentedControl<Appearance>
-            options={[
-              { label: "시스템", value: "system" },
-              { label: "라이트", value: "light" },
-              { label: "다크", value: "dark" },
-            ]}
-            value={appearance}
-            onChange={(v) => {
-              setAppearance(v);
-              applyAppearance(v);
-            }}
-          />
+          <Button variant="tinted" className="min-h-[52px]" onPress={() => void signOut()}>
+            로그아웃
+          </Button>
         </View>
-
-        <Button variant="tinted" className="min-h-[52px]" onPress={() => void signOut()}>
-          로그아웃
-        </Button>
-      </View>
-    </ScrollView>
+      </ScrollView>
+    </>
   );
 }

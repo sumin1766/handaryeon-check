@@ -1,3 +1,4 @@
+import { CampBackground } from "@/components/app/CampBackground";
 import { isAuthError, signOut } from "@/lib/session";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
@@ -77,6 +78,7 @@ export default function RosterScreen() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"} className="bg-background">
+      <CampBackground />
       <FlatList
         data={shown}
         keyExtractor={(c) => c.id}

@@ -1,3 +1,4 @@
+import { CampBackground } from "@/components/app/CampBackground";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { Linking, ScrollView, View } from "react-native";
@@ -44,9 +45,10 @@ export default function PreRegScreen() {
 
   return (
     <>
+      <CampBackground />
       <Stack.Screen options={{ headerShown: true, title: reg?.churchName ?? "사전접수", headerBackTitle: "접수" }} />
       <ScrollView
-        className="flex-1 bg-background"
+        className="flex-1"
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ paddingBottom: insets.bottom + 32, paddingHorizontal: 20, paddingTop: 16 }}
       >

@@ -1,3 +1,4 @@
+import { CampBackground } from "@/components/app/CampBackground";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Linking, RefreshControl, SectionList, View } from "react-native";
@@ -97,9 +98,10 @@ export default function ChurchScreen() {
 
   return (
     <>
+      <CampBackground />
       <Stack.Screen options={{ headerShown: true, title: data?.name ?? "교회", headerBackTitle: "명단" }} />
       <SectionList
-        className="flex-1 bg-background"
+        className="flex-1"
         sections={sections}
         keyExtractor={(p) => p.id}
         renderItem={({ item }) => <PersonRow person={item} />}

@@ -1,3 +1,4 @@
+import { CampBackground } from "@/components/app/CampBackground";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
@@ -57,6 +58,7 @@ export default function PreRegEditScreen() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"} className="bg-background">
+      <CampBackground />
       <Stack.Screen options={{ headerShown: true, title: "접수 정보 수정", headerBackTitle: "접수" }} />
       <ScrollView
         keyboardShouldPersistTaps="handled"

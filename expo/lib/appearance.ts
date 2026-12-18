@@ -7,9 +7,9 @@ const KEY = "hdr_appearance";
 export async function readAppearance(): Promise<Appearance> {
   try {
     const v = await AsyncStorage.getItem(KEY);
-    return v === "light" || v === "dark" ? v : "system";
+    return v === "system" || v === "dark" ? v : "light";
   } catch {
-    return "system";
+    return "light";
   }
 }
 

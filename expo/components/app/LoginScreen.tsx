@@ -1,3 +1,4 @@
+import { CampBackground } from "@/components/app/CampBackground";
 import { useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -27,17 +28,17 @@ export function LoginScreen() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"} className="bg-background">
+      <CampBackground drift />
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ flexGrow: 1, justifyContent: "center", paddingTop: insets.top, paddingBottom: insets.bottom + 20, paddingHorizontal: 20 }}
       >
         <View style={readable} className="gap-group">
           <View className="gap-stack">
-            <Text className="text-[15px] font-semibold text-primary">스태프 전용</Text>
+            <Text className="text-[15px] font-semibold text-primary">STAFF</Text>
             <Text accessibilityRole="header" className="text-[34px] font-bold leading-[41px] text-foreground">
               한다련 캠프
             </Text>
-            <Text className="text-[15px] text-muted-foreground">운영 비밀번호를 입력하면 맡은 역할에 맞는 화면이 열립니다.</Text>
           </View>
           <View className="gap-item">
             <Input
@@ -60,7 +61,7 @@ export function LoginScreen() {
               </View>
             ) : (
               <Button className="min-h-[52px]" onPress={submit} disabled={!password}>
-                들어가기
+                로그인
               </Button>
             )}
           </View>
