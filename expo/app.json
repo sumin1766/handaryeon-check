@@ -2,12 +2,16 @@
   "expo": {
     "name": "한다련 캠프 스태프",
     "slug": "p608546ab75764bedbc600d798bc1990a",
-    "version": "1.0.0",
+    "version": "1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "scheme": "p608546ab75764bedbc600d798bc1990a",
-    "platforms": ["ios", "android", "web"],
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
     "ios": {
       "supportsTablet": false,
       "requireFullScreen": true,
