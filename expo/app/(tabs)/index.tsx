@@ -26,7 +26,7 @@ function Figure({ value, unit, label }: { value: number; unit: string; label: st
     <View className="flex-1 gap-inline">
       <Text className="text-[13px] text-muted-foreground">{label}</Text>
       <View className="flex-row items-baseline gap-inline">
-        <Text className="text-[28px] font-bold text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
+        <Text numberOfLines={1} adjustsFontSizeToFit className="shrink text-[28px] font-bold text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
           {value.toLocaleString("ko-KR")}
         </Text>
         <Text className="text-[15px] text-muted-foreground">{unit}</Text>
@@ -38,13 +38,13 @@ function Figure({ value, unit, label }: { value: number; unit: string; label: st
 function MatrixRow({ label, cells, total }: { label: string; cells: Cells; total: number }) {
   return (
     <View className="min-h-[52px] flex-row items-center px-inset py-item">
-      <Text className="w-[64px] text-[15px] font-semibold text-foreground">{label}</Text>
+      <Text className="w-[46px] text-[15px] font-semibold text-foreground">{label}</Text>
       {COLUMNS.map((c) => (
-        <Text key={c.key} className="flex-1 text-right text-[17px] text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
+        <Text key={c.key} numberOfLines={1} adjustsFontSizeToFit className="flex-1 text-right text-[17px] text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
           {cells[c.key]}
         </Text>
       ))}
-      <Text className="w-[56px] text-right text-[17px] font-bold text-primary" style={{ fontVariant: ["tabular-nums"] }}>
+      <Text numberOfLines={1} adjustsFontSizeToFit className="w-[42px] text-right text-[17px] font-bold text-primary" style={{ fontVariant: ["tabular-nums"] }}>
         {total}
       </Text>
     </View>
@@ -128,13 +128,13 @@ export default function DashboardScreen() {
             </View>
             <Divider />
             <View className="flex-row items-center px-inset pt-item">
-              <View className="w-[64px]" />
+              <View className="w-[46px]" />
               {COLUMNS.map((c) => (
-                <Text key={c.key} className="flex-1 text-right text-[13px] text-muted-foreground">
+                <Text key={c.key} numberOfLines={1} adjustsFontSizeToFit className="flex-1 text-right text-[12px] text-muted-foreground">
                   {c.label}
                 </Text>
               ))}
-              <Text className="w-[56px] text-right text-[13px] text-muted-foreground">합계</Text>
+              <Text className="w-[42px] text-right text-[13px] text-muted-foreground">합계</Text>
             </View>
             <MatrixRow label="숙박" cells={data?.lodging ?? { maleStudent: 0, femaleStudent: 0, maleAdult: 0, femaleAdult: 0 }} total={data?.lodgingTotal ?? 0} />
             <Divider />

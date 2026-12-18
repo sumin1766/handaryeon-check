@@ -1,5 +1,5 @@
 import { CampBackground } from "@/components/app/CampBackground";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -17,11 +17,14 @@ export function LoginScreen() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
+  const submitting = useRef(false);
   const submit = async () => {
-    if (!password || busy) return;
+    if (!password || submitting.current) return;
+    submitting.current = true;
     setBusy(true);
     setMessage(null);
     const failure = await signIn(password);
+    submitting.current = false;
     setBusy(false);
     if (failure) setMessage(failure);
   };
@@ -43,7 +46,8 @@ export function LoginScreen() {
           <View className="gap-item">
             <Input
               value={password}
-              onChangeText={setPassword}
+              editable={!busy}
+              onChangeText={(v) => { setPassword(v); setMessage(null); }}
               placeholder="비밀번호"
               secureTextEntry
               autoCapitalize="none"

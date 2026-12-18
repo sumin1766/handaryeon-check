@@ -1,3 +1,5 @@
+import { documentBridge } from "@/lib/tablet-documents";
+import { openDocument } from "./tablet-document-actions";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -69,6 +71,10 @@ export function TabletWebsite() {
           allowFileAccess={false}
           mixedContentMode="never"
           mediaCapturePermissionGrantType="prompt"
+          injectedJavaScript={documentBridge}
+          onMessage={({nativeEvent}) => {
+            if (campPage(nativeEvent.url)) void openDocument(nativeEvent.data);
+          }}
           originWhitelist={["*"]}
           onShouldStartLoadWithRequest={({ url }) => {
             if (campPage(url)) return true;

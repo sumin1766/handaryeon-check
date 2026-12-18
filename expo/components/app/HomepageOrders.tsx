@@ -1,3 +1,4 @@
+import { CampBackground } from "./CampBackground";
 import { NoticeActions, NoticeStatus } from "./NoticeActions";
 import { useReadySession } from "@/lib/session";
 import type { ReactElement } from "react";
@@ -55,7 +56,8 @@ export function HomepageOrders({
   );
 
   const visible = orders.filter((o) => o.group !== "cancelled").map((o) => o.orderNo);
-  const chosen = selected.filter((n) => visible.includes(n));
+  const visibleSet = new Set(visible);
+  const chosen = selected.filter((n) => visibleSet.has(n));
   const renderItem = ({ item }: { item: Order }) => {
     const match = MATCH[item.match] ?? { label: "기타", tone: "neutral" as const };
     const digits = item.managerPhone.replace(/\D/g, "");
@@ -110,6 +112,7 @@ export function HomepageOrders({
 
   return (
     <>
+      {header ? <CampBackground /> : null}
       <FlatList
         className="flex-1"
         data={orders}
@@ -199,7 +202,7 @@ export function HomepageOrders({
                       key={data.seasonId}
                       seasonId={data.seasonId}
                       selected={chosen}
-                      filtered={!!filter || !!query.trim()}
+                      filtered={!!filter || !!query.trim() || selected.length > 0}
                       clear={() => setSelected([])}
                       refresh={() => void reload()}
                     />

@@ -1,3 +1,4 @@
+import { useWindowDimensions } from "react-native";
 import { useRef, useState } from "react";
 import { FlatList, Modal, Pressable, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -55,6 +56,8 @@ export function NoticeActions({
   clear: () => void;
   refresh: () => void;
 }) {
+  const { width, fontScale } = useWindowDimensions();
+  const compact = width / fontScale < 390;
   const [includeSent, toggle] = useState(false);
   const [preview, setPreview] = useState<{ input: Input; data: Output } | null>(null);
   const [confirm, setConfirm] = useState(false);
@@ -138,12 +141,20 @@ export function NoticeActions({
       >
         <Text className="text-foreground">{includeSent ? "☑" : "☐"} 이미 발송한 대상도 포함</Text>
       </Pressable>
-      <View className="flex-row gap-2">
+      <View className={compact ? "gap-2" : "flex-row gap-2"}>
         {(["roster", "fee"] as const).map((k) => (
           <Button
             key={k}
             variant="tinted"
-            className={busy || blocked ? "flex-1 opacity-40" : "flex-1"}
+            className={
+              compact
+                ? busy || blocked
+                  ? "opacity-40"
+                  : ""
+                : busy || blocked
+                  ? "flex-1 opacity-40"
+                  : "flex-1"
+            }
             disabled={busy || blocked}
             onPress={() => void run(k)}
           >
@@ -154,66 +165,72 @@ export function NoticeActions({
       {message || busy ? <Text className="text-primary">{message || "처리 중…"}</Text> : null}
       {preview ? (
         <Modal visible animationType="slide" onRequestClose={close}>
-          <SafeAreaView className="flex-1 gap-3 bg-background p-5">
-            <Text className="text-xl font-bold text-foreground">
-              {title[preview.input.kind]} 안내 · {preview.input.orderNos ? "선택" : "전체"} 대상
-            </Text>
-            <Text className="text-foreground">
-              발송 {preview.data.recipients.length}건 · 재발송 {preview.data.resendCount}건 포함 ·
-              제외 {preview.data.excluded.length}건
-            </Text>
-            <Text className="text-muted-foreground">
-              {preview.input.kind === "fee"
-                ? "미납 주문별로 발송합니다."
-                : "같은 번호에는 한 번만 발송합니다."}
-            </Text>
-            <FlatList
-              className="flex-1"
-              data={[...preview.data.recipients, ...preview.data.excluded]}
-              keyExtractor={(_, i) => String(i)}
-              renderItem={({ item: r }) => (
-                <View className="mb-2 gap-1 rounded-card bg-card p-3">
-                  <Text className="font-semibold text-foreground">{r.church || "교회명 없음"}</Text>
-                  {"reason" in r ? (
-                    <Text className="text-muted-foreground">
-                      제외 · {reasons[r.reason] ?? r.reason}
+          <SafeAreaView style={{ flex: 1 }} className="bg-background">
+            <View className="flex-1 gap-3 p-4">
+              <Text className="text-xl font-bold text-foreground">
+                {title[preview.input.kind]} 안내 · {preview.input.orderNos ? "선택" : "전체"} 대상
+              </Text>
+              <Text className="text-foreground">
+                발송 {preview.data.recipients.length}건 · 재발송 {preview.data.resendCount}건 포함 ·
+                제외 {preview.data.excluded.length}건
+              </Text>
+              <Text className="text-muted-foreground">
+                {preview.input.kind === "fee"
+                  ? "미납 주문별로 발송합니다."
+                  : "같은 번호에는 한 번만 발송합니다."}
+              </Text>
+              <FlatList
+                className="flex-1"
+                data={[...preview.data.recipients, ...preview.data.excluded]}
+                keyExtractor={(_, i) => String(i)}
+                renderItem={({ item: r }) => (
+                  <View className="mb-2 gap-1 rounded-card bg-card p-3">
+                    <Text className="font-semibold text-foreground">
+                      {r.church || "교회명 없음"}
                     </Text>
-                  ) : (
-                    <Text className="text-foreground">
-                      {r.review ? "명단 확인 필요 · " : ""}
-                      {r.manager} · {r.phone}
-                      {r.amount !== null ? " · " + won(r.amount) : ""}
+                    {"reason" in r ? (
+                      <Text className="text-muted-foreground">
+                        제외 · {reasons[r.reason] ?? r.reason}
+                      </Text>
+                    ) : (
+                      <Text className="text-foreground">
+                        {r.review ? "명단 확인 필요 · " : ""}
+                        {r.manager} · {r.phone}
+                        {r.amount !== null ? " · " + won(r.amount) : ""}
+                      </Text>
+                    )}
+                  </View>
+                )}
+              />
+              {!preview.data.templateReady ? (
+                <Text className="text-destructive">템플릿 승인 또는 발송 설정이 필요합니다.</Text>
+              ) : preview.data.recipients.length ? (
+                <>
+                  {confirm ? (
+                    <Text className="font-semibold text-destructive">
+                      실제 알림톡을 발송합니다. 대상과 재발송 건수를 확인하셨나요?
                     </Text>
-                  )}
-                </View>
+                  ) : null}
+                  <Button
+                    disabled={busy}
+                    onPress={() =>
+                      confirm ? void run(preview.input.kind, true) : setConfirm(true)
+                    }
+                  >
+                    {busy
+                      ? "발송 중…"
+                      : confirm
+                        ? `${title[preview.input.kind]} 안내 ${preview.data.recipients.length}건 발송`
+                        : "발송 전 최종 확인"}
+                  </Button>
+                </>
+              ) : (
+                <Text className="text-foreground">발송 대상이 없습니다.</Text>
               )}
-            />
-            {!preview.data.templateReady ? (
-              <Text className="text-destructive">템플릿 승인 또는 발송 설정이 필요합니다.</Text>
-            ) : preview.data.recipients.length ? (
-              <>
-                {confirm ? (
-                  <Text className="font-semibold text-destructive">
-                    실제 알림톡을 발송합니다. 대상과 재발송 건수를 확인하셨나요?
-                  </Text>
-                ) : null}
-                <Button
-                  disabled={busy}
-                  onPress={() => (confirm ? void run(preview.input.kind, true) : setConfirm(true))}
-                >
-                  {busy
-                    ? "발송 중…"
-                    : confirm
-                      ? `${title[preview.input.kind]} 안내 ${preview.data.recipients.length}건 발송`
-                      : "발송 전 최종 확인"}
-                </Button>
-              </>
-            ) : (
-              <Text className="text-foreground">발송 대상이 없습니다.</Text>
-            )}
-            <Button variant="ghost" disabled={busy} onPress={close}>
-              닫기
-            </Button>
+              <Button variant="ghost" disabled={busy} onPress={close}>
+                닫기
+              </Button>
+            </View>
           </SafeAreaView>
         </Modal>
       ) : null}

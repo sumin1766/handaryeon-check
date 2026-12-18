@@ -13,6 +13,7 @@
       "web"
     ],
     "ios": {
+      "buildNumber": "4",
       "supportsTablet": true,
       "requireFullScreen": false,
       "infoPlist": {
