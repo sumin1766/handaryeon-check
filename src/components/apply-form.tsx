@@ -1,3 +1,4 @@
+import { notifyDataChanged } from "@/lib/use-realtime";
 // 공개 사전접수 폼 본체. /apply(공개)와 앱 내 "사전접수 폼" 탭에서 같은 컴포넌트를 쓴다.
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -207,6 +208,7 @@ export function ApplyForm({
   const submit = useMutation({
     mutationFn: (input: SubmitPreRegistrationInput) => submitFn({ data: input }),
     onSuccess: (res) => {
+      notifyDataChanged();
       setResult(res);
       if (seasonId) clearDraft(seasonId);
       if (res.duplicateNotice) {

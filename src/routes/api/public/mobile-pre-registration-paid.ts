@@ -1,3 +1,4 @@
+import { hintStaffViews } from "@/lib/mobile-api.server";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod/v4";
 
@@ -20,7 +21,9 @@ export const Route = createFileRoute("/api/public/mobile-pre-registration-paid")
           if (!data) throw apiError(404, "사전접수 건을 찾을 수 없습니다.");
           // 웹 사전접수 관리의 "납부 완료/미납" 버튼과 같은 저장.
           const { savePreRegistrationPaid } = await import("@/lib/pre-registration-confirm.server");
-          return friendly(() => savePreRegistrationPaid(db, input.id, input.paid));
+          const result = await friendly(() => savePreRegistrationPaid(db, input.id, input.paid));
+          await hintStaffViews(db);
+          return result;
         },
       }),
     ),

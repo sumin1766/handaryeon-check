@@ -375,13 +375,24 @@ export function validManagerName(value: string) {
 export const displayManagerName = (value: string) => validManagerName(value) ? value.trim() : "(이름 없음)";
 export const rosterManagerName = (value: string) => validManagerName(value) ? value.trim() : "담당자";
 export type MatchingMember = { pre_registration_id: string; name: string; phone: string | null };
-export function orderLinkCandidates(order: ImwebOrder, regs: OrderRegistration[], members: MatchingMember[]) {
+export function indexMembers(members: MatchingMember[]) {
+  const byRegistration = new Map<string, MatchingMember[]>();
+  for (const m of members) {
+    let list = byRegistration.get(m.pre_registration_id);
+    if (!list) byRegistration.set(m.pre_registration_id, list = []);
+    list.push(m);
+  }
+  return byRegistration;
+}
+
+export function orderLinkCandidates(order: ImwebOrder, regs: OrderRegistration[], members: MatchingMember[] | ReturnType<typeof indexMembers>) {
+  const byRegistration = Array.isArray(members) ? indexMembers(members) : members;
   const name = compactName(order.manager_name), phone = digitsOnly(order.manager_phone);
   const church = compactName(order.church_name);
   const ranked = regs.flatMap((reg) => {
     const managerName = !!name && compactName(reg.manager_name) === name;
     const managerPhone = !!phone && digitsOnly(reg.manager_phone) === phone;
-    const related = members.filter((m) => m.pre_registration_id === reg.id);
+    const related = byRegistration.get(reg.id) ?? [];
     const memberRank = (m: MatchingMember) => {
       const n = !!name && compactName(m.name) === name;
       const p = !!phone && digitsOnly(m.phone ?? "") === phone;

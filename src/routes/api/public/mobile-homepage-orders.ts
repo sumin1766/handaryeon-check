@@ -1,3 +1,4 @@
+import { hintStaffViews } from "@/lib/mobile-api.server";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod/v4";
 
@@ -155,9 +156,11 @@ export const Route = createFileRoute("/api/public/mobile-homepage-orders")({
           const db = await noticeDb(userId, input.seasonId);
           const { sendRosterNotices, sendFeeNotices } = await import("@/lib/imweb-orders.server");
           const send = input.kind === "fee" ? sendFeeNotices : sendRosterNotices;
-          return friendly(() =>
+          const result = await friendly(() =>
             send(db, input.seasonId, input.includeSent, input.version, input.orderNos),
           );
+          await hintStaffViews(db);
+          return result;
         },
       }),
     ),

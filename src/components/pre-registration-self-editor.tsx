@@ -1,3 +1,4 @@
+import { notifyDataChanged } from "@/lib/use-realtime";
 // 교회 본인 재조회·수정 화면 (공개, 비밀번호 불필요).
 // 조회/저장은 모두 서버 함수를 통해서만 처리한다.
 import { useEffect, useMemo, useState } from "react";
@@ -121,6 +122,7 @@ export function PreRegistrationSelfEditor({ initial }: { initial: PreRegistratio
         },
       }),
     onSuccess: (res) => {
+      if (res.changeType !== "none") notifyDataChanged();
       setDetail(res.detail);
       setRows(res.detail.members.length ? res.detail.members : [emptyRow()]);
       setConfirmOpen(false);

@@ -2,6 +2,7 @@ import { describe, test as it } from "node:test";
 import { strict as assert } from "node:assert";
 import {
   imwebAutoPaymentCandidates,
+  readImwebWithRetry,
   imwebNeedsDetail,
   imwebRosterEnabled,
   nextImwebOffset,
@@ -461,4 +462,31 @@ describe("회비 납부 안내 대상", () => {
     assert.equal(r.excludedRows[0]?.reason, "sent");
     assert.equal(feeTargets(rows, true, sent).resendCount, 1);
   });
+});
+
+it("temporary Imweb GET failures retry once and honor Retry-After", async () => {
+  for (const status of [0, 429, 502, 503, 504]) {
+    let calls = 0;
+    const delays: number[] = [];
+    const response = await readImwebWithRetry(async () => {
+      if (++calls === 1) {
+        if (!status) throw new Error("offline");
+        return new Response("", { status, headers: { "Retry-After": "2" } });
+      }
+      return new Response("");
+    }, async ms => { delays.push(ms); });
+    assert.equal(response.status, 200);
+    assert.equal(calls, 2);
+    assert.deepEqual(delays, [status ? 2000 : 1100]);
+  }
+});
+it("failed credentials and long Retry-After do not trigger repeated requests", async () => {
+  for (const status of [401, 403, 429]) {
+    let calls = 0;
+    await readImwebWithRetry(async () => {
+      calls++;
+      return new Response("", {status, headers: {"Retry-After":"120"}});
+    }, async () => assert.fail());
+    assert.equal(calls, 1);
+  }
 });

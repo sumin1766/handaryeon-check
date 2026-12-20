@@ -88,3 +88,11 @@ export async function friendly<T>(run: () => Promise<T>): Promise<T> {
     throw e;
   }
 }
+
+// Mobile API operations have no browser socket. Only send an empty hint after
+// a successful write. A notification failure must not turn a success into a retry.
+export async function hintStaffViews(db: Db) {
+  try {
+    await db.channel("camp-refresh-v1").httpSend("changed", {}, { timeout: 700 });
+  } catch { /* The active views still revalidate on focus and on a timer. */ }
+}

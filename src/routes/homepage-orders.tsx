@@ -1,4 +1,4 @@
-import { useRealtimeInvalidate } from "@/lib/use-realtime";
+import { notifyDataChanged } from "@/lib/use-realtime";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -50,7 +50,6 @@ function HomepageOrdersPage() {
   );
 }
 function OrdersContent({ password, admin }: { password: string; admin: boolean }) {
-  useRealtimeInvalidate(["pre_registrations"], [["imweb-orders"]]);
   const { query, sync, enabled } = useImwebOrders(password),
     link = useServerFn(setImwebOrderLink),
     preview = useServerFn(previewRosterNotices),
@@ -63,7 +62,7 @@ function OrdersContent({ password, admin }: { password: string; admin: boolean }
       templateReady={query.data?.templateReady ?? false}
       feeTemplateReady={query.data?.feeTemplateReady ?? false}
       admin={admin}
-      loading={query.isFetching}
+      loading={query.isLoading}
       syncing={sync.isPending}
       busy={!enabled}
       error={
@@ -74,13 +73,13 @@ function OrdersContent({ password, admin }: { password: string; admin: boolean }
       onSync={() => sync.mutate(false)}
       onLink={async (orderNo, registrationId) => {
         await link({ data: { password, orderNo, registrationId } });
-        await query.refetch();
+        notifyDataChanged();
         toast.success("접수 연결을 저장했습니다.");
       }}
       onPreview={(includeSent) => preview({ data: { password, includeSent } })}
       onSend={async (includeSent, version) => {
         const r = await send({ data: { password, includeSent, version } });
-        await query.refetch();
+        notifyDataChanged();
         toast.info(`발송 ${r.sent}건 · 실패 ${r.failed}건`);
       }}
     />

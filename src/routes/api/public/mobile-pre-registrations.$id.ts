@@ -1,3 +1,4 @@
+import { hintStaffViews } from "@/lib/mobile-api.server";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod/v4";
 
@@ -54,6 +55,7 @@ export const Route = createFileRoute("/api/public/mobile-pre-registrations/$id")
           const result = await friendly(() =>
             confirmWithLock(db, { id: input.id, mode: input.mode, ...(input.churchId ? { churchId: input.churchId } : {}) }),
           );
+          await hintStaffViews(db);
           return {
             churchId: result.churchId,
             peopleCount: result.peopleCount,
@@ -80,6 +82,7 @@ export const Route = createFileRoute("/api/public/mobile-pre-registrations/$id")
           // 웹 "담당자 수정"과 같은 본문 (잠금, 보관 기록, 교회 정보 동기화 규칙, 이력).
           const { runBasicInfoEdit } = await import("@/lib/pre-registration-basic-info");
           const r = await friendly(() => runBasicInfoEdit(db, { ...input, password: "-" }, role));
+          if (r.changed) await hintStaffViews(db);
           return { changed: r.changed, churchUpdated: r.churchUpdated, churchNote: r.churchNote };
         },
       }),

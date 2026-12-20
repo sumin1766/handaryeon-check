@@ -2,6 +2,12 @@ const { app, BrowserWindow, Menu, dialog, session, shell } = require("electron")
 const { HOME, trusted, permitted } = require("./policy.cjs");
 const mac = process.platform === "darwin";
 
+if (mac) {
+  const profile = app.getPath("userData");
+  app.setName("한다련 캠프");
+  app.setPath("userData", profile);
+}
+
 function createWindow(url = HOME) {
   const win = new BrowserWindow({
     width: 1360, height: 900, minWidth: 760, minHeight: 540,
@@ -75,8 +81,14 @@ app.whenReady().then(() => {
       buttons: ["취소","허용"], defaultId: 0, cancelId: 0}).then(({response}) => done(response === 1), () => done(false));
   });
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    ...(mac ? [{role:"appMenu"}] : []),
-    {label:"파일", submenu:[{role:"close", label:"창 닫기"}, ...(!mac ? [{role:"quit",label:"종료"}] : [])]},
+    ...(mac ? [{role:"appMenu",label:"한다련 캠프"}] : []),
+    {label:"파일", submenu:[
+      ...(mac ? [
+        {label:"새 창", accelerator:"Cmd+N", click:()=>createWindow()},
+        {label:"인쇄…", accelerator:"Cmd+P", click:(_,w)=>w?.webContents.print({silent:false})},
+        {type:"separator"},
+      ] : []),
+      {role:"close", label:"창 닫기"}, ...(!mac ? [{role:"quit",label:"종료"}] : [])]},
     {role:"editMenu", label:"편집"},
     {label:"보기", submenu:[
       {label:"뒤로",accelerator:mac?"Cmd+[":"Alt+Left",click:(_,w)=>w?.webContents.navigationHistory.goBack()},

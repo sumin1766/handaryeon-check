@@ -4,6 +4,7 @@ import type { Database, Json } from "@/integrations/supabase/types";
 import {
   matchOrder,
   orderLinkCandidates,
+  indexMembers,
   maskedOrderPhone,
   rosterManagerName,
   feeTargets,
@@ -274,36 +275,38 @@ async function readMatchingMembers(db: DB, registrationIds: string[]): Promise<M
   return members;
 }
 export async function imwebDashboard(db: DB, seasonId: string, displayCandidates = true) {
-  const [orders, registrations, attempts, state, autoIds, sendContacts, feeAttempts] = await Promise.all([
-    readOrders(db, seasonId),
-    readRegistrations(db, seasonId),
+  const [{ orders, links }, { registrations, members }, attempts, state, autoIds, sendContacts, feeAttempts] = await Promise.all([
+    readOrders(db, seasonId).then(async orders => ({
+      orders, links: await readLinks(db, orders.map(o => o.order_no)),
+    })),
+    readRegistrations(db, seasonId).then(async registrations => ({
+      registrations,
+      members: indexMembers(displayCandidates ? await readMatchingMembers(db, registrations.map(r => r.id)) : []),
+    })),
     readAttempts(db, seasonId),
     db.from("imweb_sync_state").select("synced_at").eq("season_id", seasonId).maybeSingle(),
     readAutoPaymentIds(db, seasonId),
     readSendContacts(db, seasonId),
     readFeeAttempts(db, seasonId),
   ]);
-  const links = await readLinks(
-    db,
-    orders.map((o) => o.order_no),
-  );
-  const members = displayCandidates ? await readMatchingMembers(db, registrations.map((r) => r.id)) : [];
-  const displayRegs = registrations.map((r) => ({...r, manager_phone: maskedOrderPhone(r.manager_phone),
-    head_count: members.filter((m) => m.pre_registration_id===r.id).length}));
+  const counted = registrations.map(r => ({ ...r, head_count: members.get(r.id)?.length ?? 0 }));
+  const displayRegs = counted.map(r => ({ ...r, manager_phone: maskedOrderPhone(r.manager_phone) }));
+  const linksByNumber = new Map(links.map(l => [l.order_no, l]));
+  const registered = new Map(registrations.map(r => [r.id, r]));
   const rows: OrderView[] = orders.map((o) => {
     const attempt = attempts.find((a) => a.order_no === o.order_no);
-    const link = links.find((l) => l.order_no === o.order_no);
+    const link = linksByNumber.get(o.order_no);
     const match = matchOrder(o, registrations, link);
     // Preserve existing saved links; attendee matches are display-only and never automatic.
-    const savedId = link?.pre_registration_id && registrations.some((r) => r.id===link.pre_registration_id)
+    const savedId = link?.pre_registration_id && registered.has(link.pre_registration_id)
       ? link.pre_registration_id : match.registration_id;
     const registrationId = displayCandidates ? savedId : match.registration_id;
-    const candidates = displayCandidates ? orderLinkCandidates(o, registrations.map((r) => ({...r, head_count: members.filter((m) => m.pre_registration_id===r.id).length})), members) : match.candidates;
+    const candidates = displayCandidates ? orderLinkCandidates(o, counted, members) : match.candidates;
     const attendeeMatch = candidates.some((c) => c.matched_member_name);
     return {
       ...o,
       ...match,
-      registrationPaid: registrations.some(r => r.id === savedId && r.paid),
+      registrationPaid: registered.get(savedId ?? "")?.paid ?? false,
       registration_id: registrationId,
       match_status: registrationId ? "linked" : attendeeMatch ? "review" : match.match_status,
       candidates,
@@ -353,17 +356,35 @@ const IMWEB_ORDER_START_SEC = Math.floor(Date.parse("2026-10-15T00:00:00+09:00")
 // 기간 제한 대비 90일 단위로 나눠 조회
 const IMWEB_ORDER_WINDOW_SEC = 90 * 24 * 60 * 60;
 
+// GET only. Never retry payment, message or database writes.
+export async function readImwebWithRetry(request: () => Promise<Response>, wait = sleep) {
+  let response: Response;
+  try { response = await request(); }
+  catch {
+    await wait(1100);
+    return request();
+  }
+  if (![429, 502, 503, 504].includes(response.status)) return response;
+  const retry = response.headers.get("retry-after");
+  const delay = retry === null ? 1100 :
+    /^\d+$/.test(retry) ? Number(retry) * 1000 : Date.parse(retry) - Date.now();
+  if (!Number.isFinite(delay) || delay > 5000) return response;
+  await wait(Math.max(delay, 1100));
+  return request();
+}
+
 async function requestImweb(path: string, token = "", params: Record<string, string> = {}) {
   const url = new URL(`https://api.imweb.me/v2/${path}`);
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
-  let response: Response;
-  try {
-    response = await fetch(url, {
+  const request = () => fetch(url, {
       method: "GET",
       redirect: "manual",
       signal: AbortSignal.timeout(15000),
       headers: token ? { "ACCESS-TOKEN": token } : {},
     });
+  let response: Response;
+  try {
+    response = await readImwebWithRetry(request);
   } catch {
     throw new Error("아임웹 응답이 지연되거나 연결에 실패했습니다. 기존 사본은 유지됩니다.");
   }
@@ -391,6 +412,7 @@ function productGroups(body: Obj) {
 }
 
 export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean) {
+  const deadline = Date.now() + 125_000; // leave headroom before the 3-minute sync lock expires
   const owner = crypto.randomUUID(),
     key = "imweb-sync";
   const claimed = checked(
@@ -403,7 +425,8 @@ export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean) 
       await db.from("imweb_sync_state").select("synced_at").eq("season_id", seasonId).maybeSingle(),
       "동기화 상태 조회 실패",
     );
-    if (onlyIfStale && state?.synced_at && Date.now() - Date.parse(state.synced_at) <= 600000)
+    const age = state?.synced_at ? Date.now() - Date.parse(state.synced_at) : NaN;
+    if (onlyIfStale && age >= 0 && age <= 600000)
       return { busy: false, message: "최근 동기화 사본을 사용합니다." };
     const apiKey = process.env["IMWEB_API_KEY"]?.trim(),
       secret = process.env["IMWEB_API_SECRET"]?.trim();
@@ -412,11 +435,19 @@ export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean) 
     const token = str(auth["access_token"]);
     if (!token) throw new Error("아임웹 인증에 실패했습니다.");
     const rawOrders: Obj[] = [];
+    const seen = new Set<string>();
+    let nextPageAt = 0;
     const nowSec = Math.floor(Date.now() / 1000);
+    const checkDeadline = () => {
+      if (Date.now() > deadline) throw new Error("주문 확인 시간이 초과되었습니다. 기존 사본을 유지합니다.");
+    };
     for (let from = IMWEB_ORDER_START_SEC; from <= nowSec; from += IMWEB_ORDER_WINDOW_SEC) {
       const to = Math.min(from + IMWEB_ORDER_WINDOW_SEC - 1, nowSec);
       for (let offset: number | null = 0; offset !== null; ) {
-        await sleep(1050);
+        checkDeadline();
+        // Space list requests, without delaying the first or adding network time twice.
+        if (nextPageAt > Date.now()) await sleep(nextPageAt - Date.now());
+        nextPageAt = Date.now() + 1050;
         const body = await requestImweb("shop/orders", token, {
           offset: String(offset),
           limit: "100",
@@ -424,11 +455,16 @@ export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean) 
           order_date_to: String(to),
         });
         const data = obj(body["data"]),
-          pagination = obj(data["pagenation"]);
-        if (!Array.isArray(data["list"]) || pagination["data_count"] == null)
+          pagination = obj(data["pagenation"] ?? data["pagination"]);
+        if (!Array.isArray(data["list"]) || !/^\d+$/.test(str(pagination["data_count"])))
           throw new Error("주문 페이지 확인 실패. 기존 사본은 유지됩니다.");
         const page = data["list"].map(obj);
-        rawOrders.push(...page);
+        for (const entry of page) {
+          const id = str(entry["order_no"]);
+          if (!id || seen.has(id)) throw new Error("주문 목록이 변경되었거나 중복되었습니다. 기존 사본을 유지합니다. 다시 동기화해 주세요.");
+          seen.add(id);
+          rawOrders.push(entry);
+        }
         offset = nextImwebOffset(offset, page.length, Number(pagination["data_count"]));
       }
     }
@@ -439,8 +475,10 @@ export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean) 
     const saved = new Map(old.map((o) => [o.order_no, o])),
       pending: ImwebOrder[] = [];
     const now = new Date().toISOString();
+    if (!rawOrders.length && old.length) throw new Error("빈 주문 목록이 반환되어 기존 내역을 유지합니다.");
     let lastDetail = 0;
     for (const raw of rawOrders) {
+      checkDeadline();
       const orderNo = str(raw["order_no"]);
       if (!orderNo) throw new Error("주문번호가 없는 응답입니다.");
       const payment = obj(raw["payment"]),
@@ -458,6 +496,8 @@ export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean) 
         );
         const allItems = groups.flatMap((g) => array(g["items"]).map(obj));
         const items = allItems.filter((i) => [15, 16].includes(num(i["prod_no"])));
+        if (!groups.length || !allItems.length || (!items.length && existing))
+          throw new Error("품목 내역이 불완전합니다. 기존 사본을 유지합니다.");
         if (!items.length) continue;
         const statuses = [
           ...new Set(
@@ -511,6 +551,7 @@ export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean) 
       db,
       pending.map((o) => o.order_no),
     );
+    checkDeadline();
     const automatic = pending
       .filter((o) => !links.find((l) => l.order_no === o.order_no)?.manual)
       .map((o) => ({

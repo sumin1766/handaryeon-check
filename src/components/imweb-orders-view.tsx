@@ -7,7 +7,7 @@ import { Checkbox } from "./ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "./ui/dialog";
 import { Search, RefreshCw, Link2, Send, Download, Copy } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
-import { useQueryClient } from "@tanstack/react-query";
+import { notifyDataChanged } from "@/lib/use-realtime";
 import { toast } from "sonner";
 import { previewRosterNotices, sendImwebRosterNotices, saveImwebSendContacts, previewFeeNotices, sendImwebFeeNotices } from "@/lib/imweb-orders.functions";
 import { validSendPhone } from "@/lib/imweb-orders";
@@ -114,8 +114,7 @@ export function ImwebOrdersView(props: OrdersViewProps) {
   const selectedPreview = useServerFn(previewRosterNotices),
     selectedSend = useServerFn(sendImwebRosterNotices),
     feePreviewFn = useServerFn(previewFeeNotices),
-    feeSend = useServerFn(sendImwebFeeNotices),
-    qc = useQueryClient();
+    feeSend = useServerFn(sendImwebFeeNotices);
   const [linkOrder, setLinkOrder] = useState<OrderView | null>(null),
     [selectedId, setSelectedId] = useState(""),
     [preview, setPreview] = useState<Preview | null>(null),
@@ -323,14 +322,17 @@ export function ImwebOrdersView(props: OrdersViewProps) {
           <Button
             variant="outline"
             size="sm"
-            disabled={props.syncing || props.busy}
+            disabled={props.syncing || props.busy || pending}
             onClick={props.onSync}
           >
             <RefreshCw className={`h-4 w-4 ${props.syncing ? "animate-spin" : ""}`} />
-            동기화
+            {props.syncing ? "아임웹 확인 중…" : "동기화"}
           </Button>
         </div>
       </div>
+      {props.syncing && <p role="status" className="text-sm text-muted-foreground">
+        마지막 저장 내역을 표시하고 있습니다. 아임웹 결제·취소 확인이 끝나면 자동으로 갱신됩니다.
+      </p>}
       {(props.error || localError) && (
         <p role="alert" className="text-sm text-destructive">
           {localError || props.error}
@@ -589,22 +591,21 @@ export function ImwebOrdersView(props: OrdersViewProps) {
             </tr>
           </thead>
           <tbody>
-            {(props.loading || (group === "unpaid" && props.syncing)) && (
+            {props.loading && (
               <tr>
                 <td colSpan={12} className="p-6 text-muted-foreground">
                   불러오는 중…
                 </td>
               </tr>
             )}
-            {!props.loading && !(group === "unpaid" && props.syncing) && !filtered.length && (
+            {!props.loading && !filtered.length && (
               <tr>
                 <td colSpan={12} className="p-6 text-muted-foreground">
                   해당하는 주문이 없습니다
                 </td>
               </tr>
             )}
-            {!(group === "unpaid" && props.syncing) &&
-              filtered.map((o) => (
+            {filtered.map((o) => (
                 <tr
                   key={o.order_no}
                   className={`border-t ${o.status === "CANCEL" ? "bg-muted text-muted-foreground" : ""}`}
@@ -910,7 +911,7 @@ export function ImwebOrdersView(props: OrdersViewProps) {
               취소
             </Button>
             <Button
-              disabled={pending || displayCount <= 0 || !preview?.templateReady}
+              disabled={pending || props.syncing || props.busy || displayCount <= 0 || !preview?.templateReady}
               onClick={() =>
                 void run(async () => {
                   if (!preview) return;
@@ -918,7 +919,7 @@ export function ImwebOrdersView(props: OrdersViewProps) {
                   if (dirtyContacts.length) {
                     // Save first; the server re-reads saved contacts and re-judges targets.
                     await saveContacts({ data: { password: getSessionPassword() ?? "", contacts: dirtyContacts } });
-                    await qc.invalidateQueries({ queryKey: ["imweb-orders"] });
+                    notifyDataChanged();
                     current = previewKind === "fee" ? await loadFeePreview(previewSelection, previewIncludeSent) : previewSelection
                       ? await selectedPreview({ data: { password: getSessionPassword() ?? "", includeSent: previewIncludeSent, orderNos: previewSelection } })
                       : await props.onPreview(previewIncludeSent);
@@ -937,7 +938,7 @@ export function ImwebOrdersView(props: OrdersViewProps) {
                         ...(previewSelection ? { orderNos: previewSelection } : {}),
                       },
                     });
-                    await qc.invalidateQueries({ queryKey: ["imweb-orders"] });
+                    notifyDataChanged();
                     toast.info(`성공 ${result.sent}건 · 실패 ${result.failed}건`);
                   } else if (previewSelection) {
                     const result = await selectedSend({
@@ -948,7 +949,7 @@ export function ImwebOrdersView(props: OrdersViewProps) {
                         orderNos: previewSelection,
                       },
                     });
-                    await qc.invalidateQueries({ queryKey: ["imweb-orders"] });
+                    notifyDataChanged();
                     toast.info(`성공 ${result.sent}건 · 실패 ${result.failed}건`);
                   } else await props.onSend(previewIncludeSent, current.version);
                   setPreview(null);
