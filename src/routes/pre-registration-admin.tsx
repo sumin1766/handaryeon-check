@@ -345,8 +345,15 @@ function PreRegAdminContent({ password, onAuthLost }: { password: string; onAuth
             교회가 직접 제출한 활성 시즌 사전접수 건
           </p>
         </div>
-        <Button variant="outline" onClick={() => { void refetch(); if (!regionStats.isViewingPast) void regionStats.refetch(); }} disabled={isFetching || regionStats.isFetching}>
-          <RefreshCw className={`h-4 w-4 mr-1 ${isFetching ? "animate-spin" : ""}`} />
+        <Button variant="outline" onClick={async () => {
+          if (imweb.enabled) {
+            try { await imweb.sync.mutateAsync(false); } catch { /* useImwebOrders reports the failure */ }
+            await imweb.query.refetch();
+          }
+          void refetch();
+          if (!regionStats.isViewingPast) void regionStats.refetch();
+        }} disabled={isFetching || regionStats.isFetching || imweb.sync.isPending}>
+          <RefreshCw className={`h-4 w-4 mr-1 ${isFetching || imweb.sync.isPending ? "animate-spin" : ""}`} />
           새로고침
         </Button>
       </header>

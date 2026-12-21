@@ -118,9 +118,16 @@ export function paymentSummary(orders: ImwebOrder[], fee: number) {
     (o) => ["card", "samsungpay"].includes(o.pay_type) && o.status === "STANDBY",
   );
   const cardAmount = cards.reduce((n, o) => n + o.total_price, 0);
+  // PAY_WAIT orders are commitments, never confirmed funds.
+  const cashAmount = active
+    .filter(o => o.pay_type === "cash" && o.status === "STANDBY")
+    .reduce((sum, o) => sum + o.total_price, 0);
+  const confirmedAmount = cardAmount + cashAmount;
   const amount = active.reduce((n, o) => n + o.total_price, 0);
   return {
     cardAmount,
+    cashAmount,
+    confirmedAmount,
     amount,
     difference: amount !== fee,
     latestCardTime:
@@ -131,7 +138,7 @@ export function paymentSummary(orders: ImwebOrder[], fee: number) {
         .at(-1) ?? null,
     cashWaiting: active.some((o) => o.pay_type === "cash" && o.status === "PAY_WAIT"),
     cashPaid: active.some((o) => o.pay_type === "cash" && o.status === "STANDBY"),
-    eligible: cardAmount > 0 && cardAmount >= fee,
+    eligible: Number.isSafeInteger(confirmedAmount) && confirmedAmount > 0 && confirmedAmount >= fee,
   };
 }
 export function autoPaidCandidates(orders: OrderView[], regs: OrderRegistration[]) {

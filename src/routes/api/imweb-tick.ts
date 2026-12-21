@@ -23,7 +23,9 @@ export const Route = createFileRoute("/api/imweb-tick")({
           return new Response(null, { status: 403 });
         try {
           const { syncImweb } = await import("@/lib/imweb-orders.server");
-          const result = await syncImweb(db, current.id, true, kind);
+          // Deposits can clear on older orders. Reconcile the entire season before
+          // marking a registration paid, even on the shorter scheduled ticks.
+          const result = await syncImweb(db, current.id, true, kind === "recent" ? "status" : kind);
           if (!result.busy && !result.cached) await hintStaffViews(db);
           return new Response(result.busy ? "busy" : result.cached ? "unchanged" : "updated", {
             status: result.message.includes("오류") ? 502 : 200,

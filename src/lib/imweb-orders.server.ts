@@ -620,7 +620,7 @@ export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean, 
       const paidAt = new Date().toISOString();
       const amount = paymentSummary(
         dashboard.rows.filter((o) => o.registration_id === reg.id), reg.expected_fee,
-      ).cardAmount;
+      ).confirmedAmount;
       // Reserve once before the write: an uncertain update must never be retried automatically.
       const reservation = await db.from("imweb_auto_payment_log").insert({
         pre_registration_id: reg.id, season_id: seasonId, paid_at: paidAt, amount,

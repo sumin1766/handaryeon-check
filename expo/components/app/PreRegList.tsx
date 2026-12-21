@@ -1,12 +1,13 @@
 import { CampBackground } from "@/components/app/CampBackground";
-import { router } from "expo-router";
-import { type ReactElement, useMemo, useState } from "react";
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, View } from "react-native";
+import { router, useFocusEffect } from "expo-router";
+import { type ReactElement, useMemo, useState, useRef, useCallback } from "react";
+import { AppState, FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, View } from "react-native";
 
 import { SegmentedControl } from "@/components/native";
 import { Input } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
-import { listPreRegistrations, type ListPreRegistrationsOutput } from "@/lib/api.gen";
+import { useReadySession, isAuthError, signOut } from "@/lib/session";
+import { syncHomepageOrders, listPreRegistrations, type ListPreRegistrationsOutput } from "@/lib/api.gen";
 import { matches, statusLabel, won } from "@/lib/format";
 import { useThemeColors } from "@/lib/theme";
 import { useApi } from "@/lib/use-api";
@@ -50,7 +51,35 @@ function Row({ reg }: { reg: PreReg }) {
 export function PreRegList({ header, initial }: { header: ReactElement; initial: Filter }) {
   const insets = useTabInsets();
   const colors = useThemeColors();
-  const { data, failed, loading, refreshing, reload, refresh } = useApi(listPreRegistrations);
+  const { data, failed, loading, refreshing, reload } = useApi(listPreRegistrations);
+  const session=useReadySession();
+  const seasonId=session?.role==="admin"||session?.role==="staff" ? session.season?.id : undefined;
+  const lock=useRef(false);
+  const [pulling,pull]=useState(false);
+  const [warning,warn]=useState("");
+  const syncFees=useCallback(async (manual:boolean)=>{
+    if(!seasonId)return manual?reload(true):undefined;
+    if(lock.current || AppState.currentState!=="active")return;
+    lock.current=true;
+    if(manual)pull(true);
+    try{
+      const result=await syncHomepageOrders({seasonId,onlyIfStale:!manual});
+      warn(result.busy?"홈페이지 동기화 중입니다. 완료되면 목록이 갱신됩니다.":result.message.includes("오류")?result.message:"");
+    }catch(error){
+      if(isAuthError(error))return void signOut();
+      warn("홈페이지 결제 확인이 지연되고 있습니다. 아래로 당겨 다시 확인해 주세요.");
+    }finally{
+      await reload();
+      lock.current=false;
+      pull(false);
+    }
+  },[seasonId,reload]);
+  useFocusEffect(useCallback(()=>{
+    if(!seasonId)return;
+    void syncFees(false);
+    const timer=setInterval(()=>void syncFees(false),60000);
+    return ()=>clearInterval(timer);
+  },[seasonId,syncFees]));
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>(initial);
 
@@ -78,10 +107,11 @@ export function PreRegList({ header, initial }: { header: ReactElement; initial:
         keyboardDismissMode="on-drag"
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ paddingTop: insets.top, paddingBottom: insets.bottom + 32, paddingHorizontal: 20 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.primary} />}
+        refreshControl={<RefreshControl refreshing={refreshing||pulling} onRefresh={()=>void syncFees(true)} tintColor={colors.primary} />}
         ListHeaderComponent={
           <View className="gap-item pb-inset">
             {header}
+            {warning?<Text className="text-sm text-muted-foreground">{warning}</Text>:null}
             <Input
               value={query}
               onChangeText={setQuery}

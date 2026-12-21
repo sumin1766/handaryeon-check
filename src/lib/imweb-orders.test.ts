@@ -141,11 +141,21 @@ describe("납부 판정", () => {
     assert.equal(s.difference, true);
     assert.equal(s.eligible, false);
   });
-  it("입금·취소·카드 입금대기는 자동 납부 제외", () =>
+  it("입금확인 34만원은 17명 회비 자동 납부, 부분 납부는 보류", () => {
+    const cash = { ...order, registration_id:"a", pay_type:"cash", total_price:340000 };
+    assert.equal(paymentSummary([cash],340000).confirmedAmount,340000);
+    assert.equal(autoPaidCandidates([cash],[{ ...reg,expected_fee:340000 }]).length,1);
+    assert.equal(paymentSummary([cash],360000).eligible,false);
+    assert.equal(paymentSummary([cash,{...order,order_no:"two"}],380000).eligible,true);
+    assert.equal(paymentSummary([{...cash,status:"PAY_WAIT"},order],340000).eligible,false);
+    assert.equal(paymentSummary([{...cash,status:"CANCEL"}],340000).eligible,false);
+    assert.equal(paymentSummary([{...cash,status:"PARTIAL_CANCEL"}],340000).eligible,false);
+  });
+  it("무통장 입금대기·취소·카드 입금대기는 자동 납부 제외", () =>
     assert.equal(
       paymentSummary(
         [
-          { ...order, pay_type: "cash" },
+          { ...order, pay_type: "cash", status: "PAY_WAIT" },
           { ...order, status: "CANCEL" },
           { ...order, status: "PAY_WAIT" },
         ],

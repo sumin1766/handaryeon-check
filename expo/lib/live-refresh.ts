@@ -12,7 +12,7 @@ export function isMutation(method: string, path: string) {
   if (!path.startsWith("/api/public/mobile-")) return false;
   // The sync endpoint broadcasts only after a real import, never on cache hits or lock contention.
   if (method === "PATCH" && path === "/api/public/mobile-homepage-orders") return false;
-  if (method === "POST") return !["checkin", "churches", "homepage-orders"].includes(path.slice("/api/public/mobile-".length));
+  if (method === "POST") return !["checkin", "churches", "homepage-orders", "order-tools", "table-export"].includes(path.slice("/api/public/mobile-".length));
   return ["PUT","PATCH","DELETE"].includes(method);
 }
 

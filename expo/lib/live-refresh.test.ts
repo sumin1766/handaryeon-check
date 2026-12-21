@@ -4,7 +4,7 @@ import {liveQueue, watchRefresh, signalRefresh, isMutation} from "./live-refresh
 const pause = () => new Promise<void>(resolve => setTimeout(resolve, 15));
 
 test("preview, search, QR lookup and reads never send change events", () => {
-  for (const action of ["checkin", "homepage-orders", "churches"])
+  for (const action of ["checkin", "homepage-orders", "churches", "order-tools", "table-export"])
     expect(isMutation("POST", "/api/public/mobile-"+action)).toBe(false);
   expect(isMutation("GET", "/api/public/mobile-dashboard")).toBe(false);
   expect(isMutation("PATCH", "/api/public/mobile-homepage-orders")).toBe(false);
