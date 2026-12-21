@@ -558,7 +558,7 @@ export function ImwebOrdersView(props: OrdersViewProps) {
             <tr>
               <th className="px-3 py-2">
                 <Checkbox
-                  aria-label="보이는 주문 전체 선택"
+                  className="size-6 [&_svg]:size-5" aria-label="보이는 주문 전체 선택"
                   checked={
                     filtered.length > 0 && visibleSelected.length === filtered.length
                       ? true
@@ -608,11 +608,11 @@ export function ImwebOrdersView(props: OrdersViewProps) {
             {filtered.map((o) => (
                 <tr
                   key={o.order_no}
-                  className={`border-t ${o.status === "CANCEL" ? "bg-muted text-muted-foreground" : ""}`}
+                  className={`border-t transition-colors ${visibleSelected.includes(o.order_no) ? "bg-primary/10" : o.status === "CANCEL" ? "bg-muted text-muted-foreground" : ""}`}
                 >
                   <td className="px-3 py-3">
                     <Checkbox
-                      aria-label={`${o.church_name} 주문 선택`}
+                      className="size-6 [&_svg]:size-5" aria-label={`${o.church_name} 주문 선택`}
                       checked={visibleSelected.includes(o.order_no)}
                       onCheckedChange={(v) =>
                         setSelected((ids) =>

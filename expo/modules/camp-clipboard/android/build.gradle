@@ -1,0 +1,10 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+group = 'space.handaryeoncamp'
+version = '1.0.0'
+android {
+  namespace "space.handaryeoncamp.clipboard"
+  defaultConfig { versionCode 1 }
+}

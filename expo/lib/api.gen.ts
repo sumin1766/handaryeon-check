@@ -326,6 +326,14 @@ export interface ListHomepageOrdersOutput {
   orders: {
     orderNo: string;
     orderTime: string;
+    denomination?: string;
+    region?: string;
+    payType?: string;
+    paymentTime?: string | null;
+    rosterSentAt?: string | null;
+    feeSentAt?: string | null;
+    missing?: boolean;
+    lodging?: string;
     churchName: string;
     managerName: string;
     managerPhone: string;

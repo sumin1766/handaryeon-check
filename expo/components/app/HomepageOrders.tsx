@@ -4,15 +4,29 @@ import { isAuthError, signOut, useReadySession } from "@/lib/session";
 import type { ReactElement } from "react";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, FlatList, Linking, Pressable, RefreshControl, View } from "react-native";
+import {
+  AppState,
+  Platform,
+  FlatList,
+  Linking,
+  Pressable,
+  RefreshControl,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Badge, LoadFailed, Notice, SkeletonRows } from "@/components/app/parts";
+import { OrderExport } from "./OrderExport";
+import { filteredOrders, defaults, missingOrder, type Filters } from "@/lib/order-table";
+import { Icon, Badge, LoadFailed, Notice, SkeletonRows } from "@/components/app/parts";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
-import { syncHomepageOrders, listHomepageOrders, type ListHomepageOrdersOutput } from "@/lib/api.gen";
-import { dateTime, matches, phone, won } from "@/lib/format";
+import {
+  syncHomepageOrders,
+  listHomepageOrders,
+  type ListHomepageOrdersOutput,
+} from "@/lib/api.gen";
+import { dateTime, phone, won } from "@/lib/format";
 import { useThemeColors } from "@/lib/theme";
 import { useApi } from "@/lib/use-api";
 import { cn } from "@/lib/utils";
@@ -51,124 +65,204 @@ export function HomepageOrders({
   const [waiting, setWaiting] = useState(false);
   useEffect(() => {
     setWaiting(false);
-    setFeedback(current => current.startsWith("동기화가 진행") ? "" : current);
+    setFeedback((current) => (current.startsWith("동기화가 진행") ? "" : current));
   }, [data?.syncedAt]);
   const seasonId = data?.seasonId;
   const lastSync = useRef(data?.syncedAt);
   lastSync.current = data?.syncedAt;
-  const synchronize = useCallback(async (automatic: boolean, pull = false) => {
-    if (busy.current) return;
-    if (!seasonId) return reload(pull);
-    if (automatic) {
-      const age = Date.now() - Date.parse(lastSync.current ?? "");
-      if (AppState.currentState !== "active" || Date.now() < retryAfter.current || (age >= 0 && age < 60_000)) return;
-    }
-    busy.current = true;
-    setWaiting(false);
-    retryAfter.current = Date.now() + 60_000;
-    setSyncing(true);
-    setPulling(pull);
-    setFeedback("");
-    try {
-      const result = await syncHomepageOrders({ seasonId, onlyIfStale: automatic });
-      if (typeof result.busy !== "boolean") throw new Error("Unexpected response");
-      setWaiting(result.busy);
-      setFeedback(result.busy ? "동기화가 진행 중입니다. 잠시 후 목록을 다시 확인합니다."
-        : !automatic || result.message.includes("오류") ? result.message : "");
-    } catch (error) {
-      if (isAuthError(error)) return void signOut();
-      setFeedback("아임웹 동기화를 확인하지 못했습니다. 마지막 동기화 시각을 확인해 주세요.");
-    } finally {
-      await reload();
-      busy.current = false;
-      setPulling(false);
-      setSyncing(false);
-    }
-  }, [reload, seasonId]);
-
-  useFocusEffect(useCallback(() => {
-    if (!seasonId) return;
-    const check = () => void synchronize(true);
-    check();
-    const timer = setInterval(check, 15_000);
-    const listener = AppState.addEventListener("change", state => {
-      if (state === "active") check();
-    });
-    return () => { clearInterval(timer); listener.remove(); };
-  }, [seasonId, synchronize]));
-  useFocusEffect(useCallback(() => {
-    if (!waiting) return;
-    const timer = setTimeout(() => {
+  const synchronize = useCallback(
+    async (automatic: boolean, pull = false) => {
+      if (busy.current) return;
+      if (!seasonId) return reload(pull);
+      if (automatic) {
+        const age = Date.now() - Date.parse(lastSync.current ?? "");
+        if (
+          AppState.currentState !== "active" ||
+          Date.now() < retryAfter.current ||
+          (age >= 0 && age < 60_000)
+        )
+          return;
+      }
+      busy.current = true;
       setWaiting(false);
+      retryAfter.current = Date.now() + 60_000;
+      setSyncing(true);
+      setPulling(pull);
       setFeedback("");
-      if (AppState.currentState === "active") void reload();
-    }, 5000);
-    return () => clearTimeout(timer);
-  }, [waiting, reload]));
-  const [filter, setFilter] = useState<Filter | null>(null);
-  const [query, setQuery] = useState("");
-
-  const orders = useMemo(
-    () =>
-      (data?.orders ?? []).filter(
-        (o) =>
-          (filter === null || (filter === "unpaid" ? o.unpaid : o.group === filter)) &&
-          matches(query, o.churchName, o.managerName, o.managerPhone),
-      ),
-    [data?.orders, filter, query],
+      try {
+        const result = await syncHomepageOrders({ seasonId, onlyIfStale: automatic });
+        if (typeof result.busy !== "boolean") throw new Error("Unexpected response");
+        setWaiting(result.busy);
+        setFeedback(
+          result.busy
+            ? "동기화가 진행 중입니다. 잠시 후 목록을 다시 확인합니다."
+            : !automatic || result.message.includes("오류")
+              ? result.message
+              : "",
+        );
+      } catch (error) {
+        if (isAuthError(error)) return void signOut();
+        setFeedback("아임웹 동기화를 확인하지 못했습니다. 마지막 동기화 시각을 확인해 주세요.");
+      } finally {
+        await reload();
+        busy.current = false;
+        setPulling(false);
+        setSyncing(false);
+      }
+    },
+    [reload, seasonId],
   );
 
+  useFocusEffect(
+    useCallback(() => {
+      if (!seasonId) return;
+      const check = () => void synchronize(true);
+      check();
+      const timer = setInterval(check, 15_000);
+      const listener = AppState.addEventListener("change", (state) => {
+        if (state === "active") check();
+      });
+      return () => {
+        clearInterval(timer);
+        listener.remove();
+      };
+    }, [seasonId, synchronize]),
+  );
+  useFocusEffect(
+    useCallback(() => {
+      if (!waiting) return;
+      const timer = setTimeout(() => {
+        setWaiting(false);
+        setFeedback("");
+        if (AppState.currentState === "active") void reload();
+      }, 5000);
+      return () => clearTimeout(timer);
+    }, [waiting, reload]),
+  );
+  const [filters, setFilters] = useState<Filters>(defaults);
+  const [expanded, showOptions] = useState(false);
+  const [bulk, showBulk] = useState(false);
+  const { group: filter, query, missing, hideCancelled, payment, sort } = filters;
+  const update = (patch: Partial<Filters>) => {
+    setSelected([]);
+    showBulk(false);
+    setFilters((f) => ({ ...f, ...patch }));
+  };
+  const orders = useMemo(
+    () => filteredOrders(data?.orders ?? [], filters),
+    [data?.orders, filters],
+  );
+  const paymentBase = useMemo(
+    () => filteredOrders(data?.orders ?? [], { ...filters, payment: "all" }),
+    [data?.orders, filters],
+  );
+  const extra = hideCancelled || payment !== "all" || sort !== "recent";
+  const hasFilter = !!filter || !!query.trim() || missing || payment !== "all" || hideCancelled;
+  const chip = (label: string, on: boolean, press: () => void) => (
+    <Pressable
+      key={label}
+      accessibilityRole="button"
+      accessibilityState={{ selected: on }}
+      onPress={press}
+      className={cn(
+        "min-h-[44px] justify-center items-center rounded-control px-2 grow",
+        on ? "bg-primary" : "bg-card",
+      )}
+    >
+      <Text
+        className={cn("font-semibold text-[14px]", on ? "text-primary-foreground" : "text-primary")}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+  useEffect(() => {
+    setSelected([]);
+    showBulk(false);
+  }, [seasonId]);
   const visible = orders.filter((o) => o.group !== "cancelled").map((o) => o.orderNo);
   const visibleSet = new Set(visible);
   const chosen = selected.filter((n) => visibleSet.has(n));
+  const chosenSet = new Set(chosen);
+  const exportRows = chosen.length ? orders.filter((o) => chosenSet.has(o.orderNo)) : orders;
+  const dock = admin && !!seasonId && !failed && chosen.length > 0;
+  const label = chosen.length
+    ? "선택"
+    : missing
+      ? "명단미제출"
+      : (FILTERS.find((f) => f.key === filter)?.label ?? (hasFilter ? "검색" : "전체"));
   const renderItem = ({ item }: { item: Order }) => {
     const match = MATCH[item.match] ?? { label: "기타", tone: "neutral" as const };
     const digits = item.managerPhone.replace(/\D/g, "");
+    const checked = chosenSet.has(item.orderNo);
+    const selectable = admin && !failed && item.group !== "cancelled";
+    const toggle = () =>
+      setSelected((ids) =>
+        ids.includes(item.orderNo) ? ids.filter((n) => n !== item.orderNo) : [...ids, item.orderNo],
+      );
     return (
-      <View className="gap-stack rounded-card bg-card p-inset">
-        <View className="flex-row items-center gap-item">
-          <Text className="flex-1 text-[17px] text-foreground">
-            {item.churchName || "(교회명 없음)"}
-          </Text>
-          <Text className="text-[17px] font-semibold text-foreground">{`${item.quantity}명`}</Text>
-        </View>
-        <Text className="text-[13px] text-muted-foreground">{`${dateTime(item.orderTime)} · ${won(item.totalPrice)}`}</Text>
-        <View className="flex-row flex-wrap items-center gap-stack">
-          <Badge tone={item.group === "cancelled" ? "neutral" : item.unpaid ? "warn" : "good"}>
-            {item.payment}
-          </Badge>
-          {item.group === "cancelled" ? null : <Badge tone={match.tone}>{match.label}</Badge>}
-          <NoticeStatus kind="roster" status={item.rosterNotice} />
-          <NoticeStatus kind="fee" status={item.feeNotice} />
-        </View>
-        {admin && item.group !== "cancelled" ? (
+      <View
+        className={cn(
+          "flex-row rounded-card border-2 pr-3",
+          checked ? "border-primary bg-[#eee8ff] dark:bg-[#392d59]" : "border-transparent bg-card",
+        )}
+      >
+        {selectable ? (
           <Pressable
             accessibilityRole="checkbox"
-            accessibilityState={{ checked: selected.includes(item.orderNo) }}
-            onPress={() =>
-              setSelected((old) =>
-                old.includes(item.orderNo)
-                  ? old.filter((n) => n !== item.orderNo)
-                  : [...old, item.orderNo],
-              )
-            }
-            className="min-h-[44px] justify-center"
+            accessibilityLabel={item.churchName + " 선택"}
+            accessibilityState={{ checked }}
+            onPress={toggle}
+            className="w-[54px] items-center justify-center"
           >
-            <Text className="font-semibold text-primary">
-              {selected.includes(item.orderNo) ? "☑ 안내 대상 선택됨" : "☐ 안내 대상 선택"}
-            </Text>
+            <View
+              className={cn(
+                "h-8 w-8 rounded-[10px] border-2 items-center justify-center",
+                checked ? "bg-primary border-primary" : "border-[#968baa] bg-card",
+              )}
+            >
+              {checked ? (
+                <Icon sf="checkmark" md="check" color={colors.primaryForeground} size={23} />
+              ) : null}
+            </View>
           </Pressable>
-        ) : null}
-        {digits ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`${item.managerName} ${phone(item.managerPhone)} 전화 걸기`}
-            onPress={() => void Linking.openURL(`tel:${digits}`)}
-            className="min-h-[44px] justify-center active:opacity-60"
-          >
-            <Text className="text-[15px] text-primary">{`${item.managerName || "담당자"} · ${phone(item.managerPhone)}`}</Text>
+        ) : (
+          <View className="w-3" />
+        )}
+        <View className="flex-1 py-3 gap-1">
+          <Pressable disabled={!selectable} onPress={toggle} className="gap-2">
+            <View className="flex-row items-center gap-item">
+              <Text className="flex-1 text-[17px] text-foreground">
+                {item.churchName || "(교회명 없음)"}
+              </Text>
+              <Text className="text-[17px] font-semibold text-foreground">{`${item.quantity}명`}</Text>
+            </View>
+            <Text className="text-[13px] text-muted-foreground">{`${dateTime(item.orderTime)} · ${won(item.totalPrice)}`}</Text>
+            <View className="flex-row flex-wrap items-center gap-stack">
+              <Badge tone={item.group === "cancelled" ? "neutral" : item.unpaid ? "warn" : "good"}>
+                {item.payment}
+              </Badge>
+              {item.group === "cancelled" ? null : <Badge tone={match.tone}>{match.label}</Badge>}
+              <NoticeStatus kind="roster" status={item.rosterNotice} />
+              <NoticeStatus kind="fee" status={item.feeNotice} />
+            </View>
+            {[item.denomination, item.region].filter(Boolean).length ? (
+              <Text className="text-[13px] text-muted-foreground">
+                {[item.denomination, item.region].filter(Boolean).join(" · ")}
+              </Text>
+            ) : null}
           </Pressable>
-        ) : null}
+          {digits ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${item.managerName} ${phone(item.managerPhone)} 전화 걸기`}
+              onPress={() => void Linking.openURL(`tel:${digits}`)}
+              className="min-h-[44px] justify-center active:opacity-60"
+            >
+              <Text className="text-[15px] text-primary">{`${item.managerName || "담당자"} · ${phone(item.managerPhone)}`}</Text>
+            </Pressable>
+          ) : null}
+        </View>
       </View>
     );
   };
@@ -187,10 +281,14 @@ export function HomepageOrders({
         contentContainerStyle={{
           paddingHorizontal: 20,
           paddingTop: tabInsets?.top ?? 16,
-          paddingBottom: (tabInsets ?? insets).bottom + 32,
+          paddingBottom: dock ? 16 : (tabInsets ?? insets).bottom + 32,
         }}
         refreshControl={
-          <RefreshControl refreshing={pulling} onRefresh={() => void synchronize(false, true)} tintColor={colors.primary} />
+          <RefreshControl
+            refreshing={pulling}
+            onRefresh={() => void synchronize(false, true)}
+            tintColor={colors.primary}
+          />
         }
         ListHeaderComponent={
           <View className="gap-item pb-item">
@@ -209,8 +307,12 @@ export function HomepageOrders({
                         accessibilityRole="button"
                         accessibilityState={{ selected: on }}
                         onPress={() => {
-                          setSelected([]);
-                          setFilter(on ? null : f.key);
+                          update({
+                            group: on ? null : f.key,
+                            ...(f.key === "cancelled"
+                              ? { missing: false, hideCancelled: false }
+                              : {}),
+                          });
                         }}
                         className={cn(
                           "min-h-[64px] w-[48%] grow justify-center gap-inline rounded-card px-inset py-stack",
@@ -239,41 +341,105 @@ export function HomepageOrders({
                 </View>
                 <View className="flex-row items-center gap-stack">
                   <Text className="flex-1 text-[13px] text-muted-foreground">
-                    {data.syncedAt ? `마지막 동기화 ${dateTime(data.syncedAt)}` : "동기화 기록 없음"}
+                    {data.syncedAt
+                      ? `마지막 동기화 ${dateTime(data.syncedAt)}`
+                      : "동기화 기록 없음"}
                   </Text>
-                  <Button variant="tinted" disabled={syncing} onPress={() => void synchronize(false)}>
+                  <Button
+                    variant="tinted"
+                    disabled={syncing}
+                    onPress={() => void synchronize(false)}
+                  >
                     {syncing ? "동기화 중…" : "동기화"}
                   </Button>
                 </View>
-                {feedback ? <Text accessibilityRole="alert" className="text-[13px] text-foreground">{feedback}</Text> : null}
+                {feedback ? (
+                  <Text accessibilityRole="alert" className="text-[13px] text-foreground">
+                    {feedback}
+                  </Text>
+                ) : null}
                 <Input
                   value={query}
-                  onChangeText={(v) => {
-                    setSelected([]);
-                    setQuery(v);
-                  }}
-                  placeholder="교회·담당자 검색"
+                  onChangeText={(v) => update({ query: v })}
+                  placeholder="교회·담당자·전화번호·교단·주문번호"
                   autoCorrect={false}
                   accessibilityLabel="신청 검색"
                   className="bg-card"
                 />
-                {admin && data.seasonId && !failed ? (
-                  <>
-                    {(filter || query.trim()) && visible.length > 0 && !chosen.length ? (
-                      <Button
-                        variant="tinted"
-                        onPress={() => setSelected(visible)}
-                      >{`현재 목록 ${visible.length}건 선택`}</Button>
+                <View className="flex-row gap-2">
+                  {chip(`명단 미제출 ${data.orders.filter(missingOrder).length}`, missing, () =>
+                    update({ missing: !missing, group: filter === "cancelled" ? null : filter }),
+                  )}
+                  {chip("정렬·필터" + (extra ? " ●" : ""), expanded, () => showOptions(!expanded))}
+                  {hasFilter || extra ? chip("초기화", false, () => update(defaults)) : null}
+                </View>
+                {expanded ? (
+                  <View className="gap-2">
+                    <View className="flex-row flex-wrap gap-1">
+                      {(["recent", "name", "status"] as const).map((key, i) =>
+                        chip(["최신순", "교회명순", "상태순"][i]!, sort === key, () =>
+                          update({ sort: key }),
+                        ),
+                      )}
+                    </View>
+                    <View className="flex-row flex-wrap gap-1">
+                      {(["all", "card", "cash"] as const).map((key, i) =>
+                        chip(
+                          ["전체", "카드", "입금"][i] +
+                            " " +
+                            filteredOrders(paymentBase, { ...defaults, payment: key }).length,
+                          payment === key,
+                          () => update({ payment: key }),
+                        ),
+                      )}
+                    </View>
+                    {chip("취소 건 숨기기", hideCancelled, () =>
+                      update({
+                        hideCancelled: !hideCancelled,
+                        group: filter === "cancelled" ? null : filter,
+                      }),
+                    )}
+                  </View>
+                ) : null}
+                <View className="flex-row flex-wrap items-center justify-between gap-2">
+                  <Text className="font-semibold text-foreground">
+                    {chosen.length
+                      ? `선택 ${chosen.length}건 내보내기`
+                      : `조회 ${orders.length}건 · ${orders.reduce((n, o) => n + o.quantity, 0)}명`}
+                  </Text>
+                  {admin && !failed && visible.length > 0 ? (
+                    <Button
+                      variant="ghost"
+                      className="px-1"
+                      onPress={() => setSelected(chosen.length === visible.length ? [] : visible)}
+                    >
+                      {chosen.length === visible.length ? "전체 해제" : "목록 전체 선택"}
+                    </Button>
+                  ) : null}
+                </View>
+                {!failed && exportRows.length ? (
+                  <OrderExport
+                    key={label + exportRows.length}
+                    rows={exportRows}
+                    label={label}
+                    unpaid={filter === "unpaid"}
+                  />
+                ) : null}
+                {admin && seasonId && !failed && !hasFilter && !chosen.length ? (
+                  <View>
+                    <Button variant="ghost" onPress={() => showBulk(!bulk)}>
+                      {bulk ? "전체 안내 닫기" : "미제출·미납 전체 안내"}
+                    </Button>
+                    {bulk ? (
+                      <NoticeActions
+                        seasonId={seasonId}
+                        selected={[]}
+                        filtered={false}
+                        clear={() => showBulk(false)}
+                        refresh={() => void reload()}
+                      />
                     ) : null}
-                    <NoticeActions
-                      key={data.seasonId}
-                      seasonId={data.seasonId}
-                      selected={chosen}
-                      filtered={!!filter || !!query.trim() || selected.length > 0}
-                      clear={() => setSelected([])}
-                      refresh={() => void reload()}
-                    />
-                  </>
+                  </View>
                 ) : null}
               </>
             ) : null}
@@ -289,6 +455,27 @@ export function HomepageOrders({
           ) : undefined
         }
       />
+      {dock && seasonId ? (
+        <View
+          style={{
+            paddingBottom: tabInsets
+              ? Platform.OS === "ios"
+                ? Math.max(insets.bottom, 90)
+                : tabInsets.bottom
+              : insets.bottom,
+          }}
+          className="bg-card border-t border-primary/20 px-2"
+        >
+          <NoticeActions
+            key={seasonId}
+            seasonId={seasonId}
+            selected={chosen}
+            filtered
+            clear={() => setSelected([])}
+            refresh={() => void reload()}
+          />
+        </View>
+      ) : null}
     </>
   );
 }

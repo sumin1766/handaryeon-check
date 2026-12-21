@@ -1,6 +1,6 @@
 import { useWindowDimensions } from "react-native";
 import { useRef, useState } from "react";
-import { FlatList, Modal, Pressable, View } from "react-native";
+import { Alert, FlatList, Modal, Pressable, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "@/components/ui/Button";
 import { Text } from "@/components/ui/Text";
@@ -57,7 +57,7 @@ export function NoticeActions({
   refresh: () => void;
 }) {
   const { width, fontScale } = useWindowDimensions();
-  const compact = width / fontScale < 390;
+  const compact = width / fontScale < 315;
   const [includeSent, toggle] = useState(false);
   const [preview, setPreview] = useState<{ input: Input; data: Output } | null>(null);
   const [confirm, setConfirm] = useState(false);
@@ -67,6 +67,12 @@ export function NoticeActions({
   const blocked = filtered && !selected.length;
   async function run(kind: Input["kind"], send = false) {
     if (lock.current || (!send && blocked)) return;
+    if (send && JSON.stringify(preview?.input.orderNos ?? []) !== JSON.stringify(selected)) {
+      setPreview(null);
+      setConfirm(false);
+      setMessage("선택이 바뀌었습니다. 대상을 다시 확인하세요.");
+      return;
+    }
     lock.current = true;
     setBusy(true);
     setMessage("");
@@ -77,6 +83,10 @@ export function NoticeActions({
           version: preview.data.version,
         });
         setMessage(`${title[kind]} 안내 접수 ${result.sent}건 · 실패 ${result.failed}건`);
+        Alert.alert(
+          "안내 발송 결과",
+          `${title[kind]} 안내 접수 ${result.sent}건 · 실패 ${result.failed}건`,
+        );
         clear();
         toggle(false);
       } else if (!send) {
@@ -119,46 +129,45 @@ export function NoticeActions({
     }
   };
   return (
-    <View className="gap-2 rounded-card bg-card p-inset">
-      <Text className="font-semibold text-foreground">
-        {selected.length
-          ? `선택한 신청 ${selected.length}건`
-          : blocked
-            ? "검색·필터 중에는 신청을 선택하세요"
-            : "전체 신청 중 미제출·미납 대상"}
-      </Text>
-      {selected.length ? (
-        <Button variant="ghost" onPress={clear}>
-          선택 해제
-        </Button>
-      ) : null}
-      <Pressable
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: includeSent }}
-        disabled={busy}
-        className="min-h-[44px] justify-center"
-        onPress={() => toggle(!includeSent)}
-      >
-        <Text className="text-foreground">{includeSent ? "☑" : "☐"} 이미 발송한 대상도 포함</Text>
-      </Pressable>
+    <View className="gap-1 rounded-card bg-card px-3 py-2">
+      <View className="flex-row items-center justify-between">
+        <Text className="font-bold text-primary">
+          {selected.length ? `${selected.length}건 선택` : "전체 대상"}
+        </Text>
+        <Pressable
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: includeSent }}
+          onPress={() => toggle(!includeSent)}
+          disabled={busy}
+          className="min-h-[44px] flex-row gap-1 items-center"
+        >
+          <View
+            className={
+              includeSent
+                ? "w-5 h-5 rounded bg-primary items-center justify-center"
+                : "w-5 h-5 rounded border border-gray-400"
+            }
+          >
+            {includeSent ? <Text className="text-white font-bold">✓</Text> : null}
+          </View>
+          <Text className="text-[13px] text-foreground">기발송 포함</Text>
+        </Pressable>
+        {selected.length ? (
+          <Button className="px-1" variant="ghost" disabled={busy} onPress={clear}>
+            선택 해제
+          </Button>
+        ) : null}
+      </View>
       <View className={compact ? "gap-2" : "flex-row gap-2"}>
         {(["roster", "fee"] as const).map((k) => (
           <Button
             key={k}
-            variant="tinted"
-            className={
-              compact
-                ? busy || blocked
-                  ? "opacity-40"
-                  : ""
-                : busy || blocked
-                  ? "flex-1 opacity-40"
-                  : "flex-1"
-            }
+            variant={k === "fee" ? "tinted" : "default"}
+            className={compact ? "px-1" : "flex-1 px-1"}
             disabled={busy || blocked}
             onPress={() => void run(k)}
           >
-            {title[k] + " 안내 미리보기"}
+            {k === "roster" ? "명단 제출 요청" : "회비 납부 요청"}
           </Button>
         ))}
       </View>

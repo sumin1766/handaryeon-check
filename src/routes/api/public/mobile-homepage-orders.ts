@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod/v4";
 
 import { apiGet, apiHandlers, apiPatch, apiPost, apiPut, apiError } from "@/lib/api-route";
-import { inOrderGroup, orderGroupTotals, paymentLabel, visibleNotices } from "@/lib/imweb-orders";
+import { isMissingRoster, orderLodging, inOrderGroup, orderGroupTotals, paymentLabel, visibleNotices } from "@/lib/imweb-orders";
 import {
   adminDb,
   friendly,
@@ -46,6 +46,14 @@ export const Route = createFileRoute("/api/public/mobile-homepage-orders")({
             z.object({
               orderNo: z.string(),
               orderTime: z.string(),
+              denomination: z.string().optional(),
+              region: z.string().optional(),
+              payType: z.string().optional(),
+              paymentTime: z.string().nullable().optional(),
+              rosterSentAt: z.string().nullable().optional(),
+              feeSentAt: z.string().nullable().optional(),
+              missing: z.boolean().optional(),
+              lodging: z.string().optional(),
               churchName: z.string(),
               managerName: z.string(),
               managerPhone: z.string(),
@@ -79,6 +87,14 @@ export const Route = createFileRoute("/api/public/mobile-homepage-orders")({
             orders: board.rows.map((o) => ({
               orderNo: o.order_no,
               orderTime: o.order_time,
+              denomination: o.denomination ?? "",
+              region: o.region ?? "",
+              payType: o.pay_type ?? "",
+              paymentTime: o.payment_time ?? null,
+              rosterSentAt: o.notice?.status==="sent" ? o.notice.attempted_at : null,
+              feeSentAt: o.fee_notice?.status==="sent" ? o.fee_notice.attempted_at : null,
+              missing: isMissingRoster(o),
+              lodging: orderLodging(o),
               churchName: o.church_name,
               managerName: o.manager_name,
               managerPhone: o.manager_phone,
