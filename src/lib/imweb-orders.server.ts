@@ -374,9 +374,10 @@ export async function readImwebWithRetry(request: () => Promise<Response>, wait 
   return request();
 }
 
-async function requestImweb(path: string, token = "", params: Record<string, string> = {}) {
+async function requestImweb(path: string, token = "", params: Record<string, string> = {}, orderNos:string[]=[]) {
   const url = new URL(`https://api.imweb.me/v2/${path}`);
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+  for (const no of orderNos) url.searchParams.append("order_no[]", no);
   const request = () => fetch(url, {
       method: "GET",
       redirect: "manual",
@@ -412,7 +413,7 @@ function productGroups(body: Obj) {
   return (Array.isArray(data) ? data : Object.values(obj(data))).map(obj);
 }
 
-export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean) {
+export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean, scheduled?: "recent"|"status"|"full") {
   const deadline = Date.now() + 125_000; // leave headroom before the 3-minute sync lock expires
   const owner = crypto.randomUUID(),
     key = "imweb-sync";
@@ -427,7 +428,7 @@ export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean) 
       "동기화 상태 조회 실패",
     );
     const age = state?.synced_at ? Date.now() - Date.parse(state.synced_at) : NaN;
-    if (onlyIfStale && age >= 0 && age < ORDER_SYNC_INTERVAL)
+    if (onlyIfStale && age >= 0 && age < (scheduled? 15_000:ORDER_SYNC_INTERVAL))
       return { busy: false, cached: true, message: "최근 동기화 사본을 사용합니다." };
     const apiKey = process.env["IMWEB_API_KEY"]?.trim(),
       secret = process.env["IMWEB_API_SECRET"]?.trim();
@@ -442,7 +443,9 @@ export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean) 
     const checkDeadline = () => {
       if (Date.now() > deadline) throw new Error("주문 확인 시간이 초과되었습니다. 기존 사본을 유지합니다.");
     };
-    for (let from = IMWEB_ORDER_START_SEC; from <= nowSec; from += IMWEB_ORDER_WINDOW_SEC) {
+    const recent=scheduled==="recent" && !!state?.synced_at;
+    const start=recent?Math.max(IMWEB_ORDER_START_SEC,nowSec-86400):IMWEB_ORDER_START_SEC;
+    for (let from = start; from <= nowSec; from += IMWEB_ORDER_WINDOW_SEC) {
       const to = Math.min(from + IMWEB_ORDER_WINDOW_SEC - 1, nowSec);
       for (let offset: number | null = 0; offset !== null; ) {
         checkDeadline();
@@ -476,7 +479,30 @@ export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean) 
     const saved = new Map(old.map((o) => [o.order_no, o])),
       pending: ImwebOrder[] = [];
     const now = new Date().toISOString();
-    if (!rawOrders.length && old.length) throw new Error("빈 주문 목록이 반환되어 기존 내역을 유지합니다.");
+    if (!recent && !rawOrders.length && old.length) throw new Error("빈 주문 목록이 반환되어 기존 내역을 유지합니다.");
+    // Group by the provider's outer order number, never by response position.
+    const grouped=new Map<string,Obj[]>();
+    const ids=rawOrders.filter(raw=>{
+      const prior=saved.get(str(raw["order_no"]));
+      return scheduled==="full"||!prior?.region_fetched_at||imwebNeedsDetail(prior,str(raw["status"]),num(obj(raw["payment"])["total_price"]));
+    }).map(o=>str(o["order_no"]));
+    for(let i=0;i+1<ids.length;i+=25){
+      checkDeadline();
+      if (i) await sleep(1050);
+      const batch=ids.slice(i,i+25);
+      try {
+        const body=await requestImweb("shop/prod-orders",token,{},batch);
+        const index=obj(body["data"]);
+        for(const id of batch){
+          const groups=productGroups({data:index[id]});
+          if(groups.length&&groups.every(g=>array(g["items"]).length&&str(g["status"])))grouped.set(id,groups);
+        }
+        if(!grouped.size) break;
+      }catch(e){
+        if(e instanceof Error && /429|503|지연/.test(e.message))throw e;
+        break; // Unsupported batch format: fall back to the original detail endpoint.
+      }
+    }
     let lastDetail = 0;
     for (const raw of rawOrders) {
       checkDeadline();
@@ -487,12 +513,14 @@ export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean) 
         total = num(payment["total_price"]);
       // The actual v2 list currently omits status. Never skip a status read in that case.
       const needsDetail =
-        !existing?.region_fetched_at || imwebNeedsDetail(existing, str(raw["status"]), total);
+        scheduled==="full" || !existing?.region_fetched_at || imwebNeedsDetail(existing, str(raw["status"]), total);
       let order = existing;
       if (needsDetail) {
-        await sleep(Math.max(0, 260 - (Date.now() - lastDetail)));
-        lastDetail = Date.now();
-        const groups = productGroups(
+        if(!grouped.has(orderNo)){
+          await sleep(Math.max(0, 260 - (Date.now() - lastDetail)));
+          lastDetail = Date.now();
+        }
+        const groups = grouped.get(orderNo) ?? productGroups(
           await requestImweb(`shop/orders/${encodeURIComponent(orderNo)}/prod-orders`, token),
         );
         const allItems = groups.flatMap((g) => array(g["items"]).map(obj));
@@ -548,6 +576,13 @@ export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean) 
           synced_at: now,
         });
     }
+    if(scheduled && scheduled!=="full"){
+      // Only upsert changed orders. The RPC does not delete orders absent from its input.
+      for(let i=pending.length-1;i>=0;i--){
+        const next=pending[i]!,prior=saved.get(next.order_no);
+        if(prior && (Object.keys(next) as (keyof ImwebOrder)[]).every(k=>k==="synced_at"||k==="region_fetched_at"||k==="order_time"|| (k==="payment_time"?Date.parse(String(next[k]))===Date.parse(String(prior[k])):false)||JSON.stringify(next[k])===JSON.stringify(prior[k])))pending.splice(i,1);
+      }
+    }
     const links = await readLinks(
       db,
       pending.map((o) => o.order_no),
@@ -568,6 +603,8 @@ export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean) 
       }),
       "주문 사본 저장 실패. 기존 사본은 유지됩니다.",
     );
+    // A partial view must not trigger financial or cancellation decisions.
+    if(recent)return {busy:false,cached:!pending.length,message:"변경분 확인 완료"};
     // Candidate display must never change the existing automatic-payment inputs.
     const dashboard = await imwebDashboard(db, seasonId, false);
     const candidates = imwebAutoPaymentCandidates(

@@ -151,6 +151,11 @@
             "type": "string",
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+          },
+          "revision": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
           }
         },
         "required": [
@@ -576,6 +581,77 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
         "properties": {
+          "review": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "string"
+                  },
+                  "oldCount": {
+                    "type": "number"
+                  },
+                  "newCount": {
+                    "type": "number"
+                  },
+                  "fees": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "title": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "title",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "rows": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "before": {
+                          "type": "string"
+                        },
+                        "after": {
+                          "type": "string"
+                        },
+                        "tag": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "before",
+                        "after",
+                        "tag"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "revision",
+                  "oldCount",
+                  "newCount",
+                  "fees",
+                  "rows"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "candidates": {
             "type": "array",
             "items": {
@@ -2808,9 +2884,10 @@
     "src/lib/phone-format.ts": "sha256:e29e3937139d592c3a414af4a1b47afbb1d351d3ca74893a71074d40f79e2a08",
     "src/lib/pre-registration-admin-list.server.ts": "sha256:89ecc7ac05e47dfb2f23a2e1029b164e185b189d6f69f2586edff16e524bf757",
     "src/lib/pre-registration-basic-info.ts": "sha256:f44e58c6dd150f880680cfde52169e7a5469fe1707d1c990467c51597fb8942d",
-    "src/lib/pre-registration-confirm.server.ts": "sha256:cb0fc3a0283a6d143acabb7855e4b46047ebf8d57a4dc7ced08bf3f9c525adf5",
+    "src/lib/pre-registration-confirm.server.ts": "sha256:2fafdc65f28f0119c5b7789f5afb88fe0d2c744622030ba70b412c02056fa416",
     "src/lib/qr-checkin.server.ts": "sha256:aedcfffc8af2763825486d54800e60d15f378d6b396aa3c283b19322aa95c013",
     "src/lib/registry-change-log.server.ts": "sha256:48e0ced34c764aac8d15e5b003d4f0adf00882ef7ac2327cde9166c32dec8af6",
+    "src/lib/review-preview.server.ts": "sha256:cc123827ef90411d5fbd654a3e1d33570021a1cc7e3ff13ffcad650a05b7c68f",
     "src/lib/roster-edit.ts": "sha256:eee2e819b43e357a8d3592ab811fbc4a35978f3bb9bfbc7093213f68f3fdde4c",
     "src/lib/supabase-auth-api.server.ts": "sha256:bdfcc6c71cd2e886a315148ebd30931eab35a0c8252c44b8fa1914a7c85fdc23",
     "src/routes/api/public/mobile-bath-coupons.ts": "sha256:e2111402331ae7e92d3a879fab900b4afeccb223c81b97fd885e73b0de140c23",
@@ -2825,7 +2902,7 @@
     "src/routes/api/public/mobile-onsite.ts": "sha256:1de39af15e7cb12ec36634e725c87ce5e77e37b1636bd51444642576478c7977",
     "src/routes/api/public/mobile-places.ts": "sha256:b1f1df2a90a1307db2640412a02fae5fb5fe2478ce65b215929ee17433eba6c8",
     "src/routes/api/public/mobile-pre-registration-paid.ts": "sha256:b723adba08aefd371bc7bf7979a32bd59c6285e37ee222ac3fee0f62611e4ff6",
-    "src/routes/api/public/mobile-pre-registrations.$id.ts": "sha256:bdfef0a123e4979a9f4e753c03a60bb45562c9c6977f286a3602e74db12e291c",
+    "src/routes/api/public/mobile-pre-registrations.$id.ts": "sha256:4cb3003d464dd51fe10b303ad9daf33b9f9cae3d40262221d3b50fb72b39efb9",
     "src/routes/api/public/mobile-pre-registrations.ts": "sha256:6de736c46cdb8b272e0e8b55977e105ad5189201a81a34a56b579894007a8095",
     "src/routes/api/public/mobile-quick-onsite.ts": "sha256:c32548dda83e6e79cf0b8583c4d834624db2f96f5a8bcc58153653cd5ce0a306",
     "src/routes/api/public/mobile-session.ts": "sha256:1a4f8b6c412a8250f1e088fc11a1fdf7e7ea799b77c26e648e62ee364643ba24",

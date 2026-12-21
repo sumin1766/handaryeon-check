@@ -40,7 +40,7 @@ export const confirmPreRegistration = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => confirmSchema.parse(d))
   .handler(async ({ data }): Promise<ConfirmResult> => {
     const db = await requireStaff(data.password);
-    return confirmWithLock(db, { id: data.id, mode: data.mode, ...(data.churchId ? { churchId: data.churchId } : {}) });
+    return confirmWithLock(db, { id: data.id, revision:data.revision, mode: data.mode, ...(data.churchId ? { churchId: data.churchId } : {}) });
   });
 
 /** 회비 납부 완료 여부 토글 (표시 전용 값). */
@@ -83,3 +83,7 @@ export const forceReleaseOperationLock = createServerFn({ method: "POST" })
     }
     return { released: n ?? 0 };
   });
+
+export const previewReconfirmation = createServerFn({method:"POST"})
+ .inputValidator((d:unknown)=>authSchema.extend({id:z.string().uuid()}).parse(d))
+ .handler(async({data})=>(await import("./review-preview.server")).loadReview(await requireStaff(data.password),data.id));

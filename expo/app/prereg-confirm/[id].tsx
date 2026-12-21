@@ -28,12 +28,13 @@ export default function PreRegConfirmScreen() {
   const toast = useToast();
   const { data, failed, loading, reload } = useApi(async () => {
     const [list, found] = await Promise.all([listPreRegistrations(), getConfirmCandidates({ id })]);
-    return { reg: list.rows.find((r) => r.id === id) ?? null, candidates: found.candidates };
+    return { reg: list.rows.find((r) => r.id === id) ?? null, review:found.review,candidates: found.candidates };
   }, id);
   const [picked, setPicked] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
+  const review = data?.review;
   const reg = data?.reg ?? null;
   const candidates = data?.candidates ?? [];
   const comparison = candidates.find(c => c.id === picked) ?? candidates[0];
@@ -46,12 +47,12 @@ export default function PreRegConfirmScreen() {
   const tail = reg ? reg.managerPhone.replace(/\D/g, "").slice(-4) : "";
 
   const confirm = async () => {
-    if (!reg || saving || picked === null) return;
+    if (!reg || (reg.linked && (!review || failed)) || saving || picked === null) return;
     setSaving(true);
     setMessage(null);
     try {
       const link = !reg.linked && picked !== NEW;
-      const result = await confirmPreRegistration({ id: reg.id, mode: link ? "link" : "new", ...(link ? { churchId: picked } : {}) });
+      const result = await confirmPreRegistration({ id: reg.id, ...(review ? {revision:review.revision}:{}), mode: link ? "link" : "new", ...(link ? { churchId: picked } : {}) });
       success();
       toast.show({
         message:
@@ -99,13 +100,29 @@ export default function PreRegConfirmScreen() {
           {reg ? (
             <>
               <Text className="text-[28px] font-bold text-foreground">{reg.churchName}</Text>
-              <Group>
+              {reg.linked ? review ? <>
+                <Text className="text-muted-foreground">{reg.managerName} · 이 접수 기준</Text>
+                <Group>{review.fees.map((f,i)=><View key={f.title}>
+                  {i>0?<Divider/>:null}
+                  {i===4?<View className="flex-row justify-between p-inset bg-secondary"><Text className="font-bold text-primary">{f.title}</Text><Text className="font-bold text-primary">{f.value}</Text></View>:<InfoRow label={f.title} value={f.value}/>}
+                </View>)}</Group>
+                <Text className="text-[13px] text-muted-foreground">직접 받은 회비는 별도로 확인하세요. 재확정 시 자동 청구·환불되지 않습니다.</Text>
+                <View className="rounded-card bg-card p-inset gap-2">
+                  <View className="flex-row gap-2">{["기존 명단 "+review.oldCount+"명","최종 명단 "+review.newCount+"명"].map(t=><Text key={t} className="flex-1 font-bold text-foreground">{t}</Text>)}</View>
+                  {review.rows.map((row,i)=><View key={i}><Divider/>
+                    <View className="flex-row gap-2 py-2">{[row.before,row.after].map((v,j)=><View key={j} className="flex-1">
+                      <Text className={row.tag?"font-bold text-primary":"text-foreground"}>{v.split(" · ")[0]||"—"}{row.tag && j===(row.after?1:0)?"  "+row.tag:""}</Text>
+                      {v.includes(" · ")?<Text className="text-[12px] text-muted-foreground">{v.split(" · ").slice(1).join(" · ")}</Text>:null}
+                    </View>)}</View>
+                  </View>)}
+                </View>
+              </> : <LoadFailed what="재확정 비교" onRetry={()=>void reload()}/> : <Group>
                 <InfoRow label="인원" value={`${reg.headCount}명`} />
                 <Divider />
                 <InfoRow label="예상 회비" value={won(reg.expectedFee)} />
                 <Divider />
                 <InfoRow label="담당자" value={reg.managerName} />
-              </Group>
+              </Group>}
 
               {reg.linked ? (
                 <Notice>이미 운영 명단에 연결된 접수입니다. 재확정하면 신청자가 고친 명단이 운영 명단에 반영되고, 알림톡은 다시 보내지 않습니다.</Notice>
@@ -146,7 +163,7 @@ export default function PreRegConfirmScreen() {
               {first ? <Notice>{`확정하면 담당자(수신번호 뒤 4자리: ${tail})에게 알림톡이 자동 발송됩니다.`}</Notice> : null}
               {!first && !reg.linked ? <Notice>이 접수는 알림톡을 자동으로 보내지 않습니다.</Notice> : null}
               {message ? <Text className="text-[15px] text-destructive">{message}</Text> : null}
-              <Button className="min-h-[52px]" disabled={saving || picked === null} onPress={() => void confirm()}>
+              <Button className="min-h-[52px]" disabled={saving || picked === null || (reg.linked && (!review || failed))} onPress={() => void confirm()}>
                 {saving ? "처리하는 중…" : reg.linked ? "재확정" : "확정"}
               </Button>
             </>

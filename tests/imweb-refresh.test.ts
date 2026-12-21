@@ -17,7 +17,7 @@ afterEach(() => {
   });
 });
 
-function fixture(mode: "normal" | "double" | "missing" | "busy" | "failed") {
+function fixture(mode: "normal" | "double" | "missing" | "busy" | "failed" | "batch" | "fallback") {
   const log: string[] = [];
   const order = { order_no:"demo", order_time:1795000000, payment:{ total_price:20000, pay_type:"cash" } };
   const tables: Record<string, Record<string, unknown>[]> = {};
@@ -26,10 +26,14 @@ function fixture(mode: "normal" | "double" | "missing" | "busy" | "failed") {
     log.push(path);
     if (path.endsWith("/auth")) return Response.json({code:200,access_token:"mock"});
     if (path.endsWith("/orders")) {
-      const list = mode === "double" ? [order, order] : [order];
+      const list = mode==="batch"||mode==="fallback" ? [order,{...order,order_no:"demo2"}]:mode === "double" ? [order, order] : [order];
       return Response.json({code:200,data:{list, pagination:{data_count:list.length}}});
     }
-    if (path.endsWith("/demo/prod-orders")) {
+    if(path.endsWith("/shop/prod-orders")){
+      expect(input.searchParams.getAll("order_no[]")).toEqual(["demo","demo2"]);
+      return Response.json({code:200,data:mode==="fallback"?{}:{demo2:[{status:"STANDBY",items:[{prod_no:16}]}],demo:[{status:"PAY_WAIT",items:[{prod_no:15}]}]}});
+    }
+    if (path.endsWith("/demo/prod-orders")||path.endsWith("/demo2/prod-orders")) {
       const data = mode === "missing" ? [] : [{status:"PAY_WAIT",items:[{prod_no:15,payment:{count:1}}]}];
       return Response.json({code:200,data});
     }
@@ -51,13 +55,13 @@ function fixture(mode: "normal" | "double" | "missing" | "busy" | "failed") {
       const rows = tables[name] ?? [];
       const q = {
         select:()=>q, order:()=>q, eq:()=>q, in:()=>q, range:()=>q,
-        maybeSingle:()=>({data:null}),
+        maybeSingle:()=>({data:rows[0]??null}),
         then: (resolve:(v:unknown)=>void) => resolve({data:rows}),
       };
       return q;
     },
   };
-  return { log, tables, run:()=>syncImweb(db as unknown as Parameters<typeof syncImweb>[0],"test",false) };
+  return { log, tables, run:(scheduled?:"recent"|"status"|"full")=>syncImweb(db as unknown as Parameters<typeof syncImweb>[0],"test",false,scheduled) };
 }
 test("a first-page import reads missing status and commits once",async()=>{
   const f=fixture("normal");
@@ -80,3 +84,16 @@ for(const mode of ["double","missing","failed"] as const) {
     expect(f.log.filter(x=>x==="commit_imweb_sync_with_region")).toHaveLength(mode==="failed"?1:0);
   });
 }
+
+test("multi-order results are matched by order number",async()=>{
+ const f=fixture("batch");await f.run("status");
+ expect(f.tables.imweb_orders.map(x=>x.status)).toEqual(["PAY_WAIT","STANDBY"]);
+});
+test("unusable bulk result falls back to individual reads",async()=>{
+ const f=fixture("fallback");await f.run("full");
+ expect(f.log.filter(x=>x.endsWith("/prod-orders"))).toHaveLength(3);
+});
+test("a partial import never starts financial or cancellation processing",async()=>{
+ const f=fixture("normal");f.tables.imweb_sync_state=[{synced_at:"2026-12-20T09:00:00Z"}];
+ expect((await f.run("recent")).message).toBe("변경분 확인 완료");
+});

@@ -91,6 +91,7 @@ export const confirmInputSchema = z.object({
   id: z.string().uuid(),
   mode: z.enum(["link", "new"]),
   churchId: z.string().uuid().optional(),
+  revision: z.string().length(64).optional(),
 });
 export type ConfirmInput = z.infer<typeof confirmInputSchema>;
 
@@ -112,6 +113,10 @@ export async function confirmWithLock(db: Db, data: ConfirmInput): Promise<Confi
     if (claimErr) throw new Error(claimErrorMessage(claimErr.message));
     if (claimed !== true) throw new Error(BUSY_MESSAGE);
     try {
+      if (data.revision) {
+        const current = await (await import("./review-preview.server")).loadReview(db,data.id);
+        if(current?.revision !== data.revision) throw new Error("명단이나 회비가 변경되었습니다. 다시 확인해 주세요.");
+      }
       return await runConfirmation(db, data);
     } finally {
       const { error: relErr } = await db.rpc("release_registration_operation", { p_owner: owner });

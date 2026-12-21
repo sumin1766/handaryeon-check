@@ -35,6 +35,7 @@ import {
   type AdminPreRegistration,
 } from "@/lib/pre-registration-admin.functions";
 import {
+  previewReconfirmation,
   findChurchCandidates,
   confirmPreRegistration,
   setPreRegistrationPaid,
@@ -627,6 +628,10 @@ function DetailDialog({
 
   const regId = reg?.id ?? null;
   const alreadyLinked = !!reg?.church_id;
+  const previewFn=useServerFn(previewReconfirmation);
+  const preview=useQuery({queryKey:["reconfirm",regId,reg?.updated_at],enabled:!!regId&&alreadyLinked,
+    queryFn:()=>previewFn({data:{password,id:regId!}}),refetchInterval:15000,refetchOnMount:"always",retry:1});
+  const review=alreadyLinked&&!preview.isError?preview.data:null;
   const comparison = candidates?.find(c => c.id === pickedChurch) ?? candidates?.[0];
   const [comparisonFailed,setComparisonFailed] = useState(false);
   useEffect(() => {
@@ -666,6 +671,7 @@ function DetailDialog({
         data: {
           password,
           id: reg.id,
+          revision:review?.revision,
           mode: alreadyLinked ? "new" : mode,
           ...(!alreadyLinked && mode === "link" && pickedChurch ? { churchId: pickedChurch } : {}),
         },
@@ -780,7 +786,15 @@ function DetailDialog({
               )}
               {alreadyLinked ? (
                 <div className="text-muted-foreground">
-                  이미 운영 명단에 연결된 건입니다. 재확정하면 이 건에서 등록된 인원만 최신 명단으로 갱신됩니다.
+                  {review ? <div className="space-y-3 text-foreground">
+                    <div className="font-bold">재확정 전 비교 · 이 접수 기준</div>
+                    {review.fees.map((f,i)=><div key={f.title} className={i===4?"flex justify-between bg-primary/10 p-2 rounded-lg text-primary font-bold":"flex justify-between"}><span>{f.title}</span><span>{f.value}</span></div>)}
+                    <p className="text-xs text-muted-foreground">직접 받은 회비는 따로 확인하세요. 자동 청구·환불되지 않습니다.</p>
+                    <div className="grid grid-cols-2 font-bold"><span>기존 명단 {review.oldCount}명</span><span>최종 명단 {review.newCount}명</span></div>
+                    {review.rows.map((row,i)=><div key={i} className="grid grid-cols-2 gap-2 border-t pt-2">
+                      {[row.before,row.after].map((v,j)=><div key={j} className="break-words"><b>{v.split(" · ")[0]||"—"}</b>{row.tag&&j===(row.after?1:0)&&<strong className="ml-2 text-primary">{row.tag}</strong>}<div className="text-xs text-muted-foreground">{v.split(" · ").slice(1).join(" · ")}</div></div>)}
+                    </div>)}
+                  </div> : preview.isError?<button onClick={()=>void preview.refetch()}>비교 내역 다시 불러오기</button>:"명단과 회비 확인 중…"}
                 </div>
               ) : (
                 <div className="space-y-2">
@@ -840,7 +854,7 @@ function DetailDialog({
               )}
               <Button
                 onClick={runConfirm}
-                disabled={confirming || sending || (!alreadyLinked && !candidates) || !!reg.cancelled_at || (!alreadyLinked && mode === "link" && !pickedChurch)}
+                disabled={confirming || sending || (alreadyLinked&&!review) || (!alreadyLinked && !candidates) || !!reg.cancelled_at || (!alreadyLinked && mode === "link" && !pickedChurch)}
               >
                 {confirming ? "처리 중…" : reg.status === "submitted" ? "확정" : "재확정"}
               </Button>

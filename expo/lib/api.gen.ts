@@ -69,6 +69,7 @@ export interface ConfirmPreRegistrationInput {
   id: string;
   mode: "link" | "new";
   churchId?: string;
+  revision?: string;
 }
 export interface ConfirmPreRegistrationOutput {
   churchId: string;
@@ -159,6 +160,20 @@ export interface GetConfirmCandidatesInput {
   id: string;
 }
 export interface GetConfirmCandidatesOutput {
+  review?: {
+    revision: string;
+    oldCount: number;
+    newCount: number;
+    fees: {
+      title: string;
+      value: string;
+    }[];
+    rows: {
+      before: string;
+      after: string;
+      tag: string;
+    }[];
+  } | null;
   candidates: {
     id: string;
     name: string;

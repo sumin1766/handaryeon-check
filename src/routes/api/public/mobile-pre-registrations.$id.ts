@@ -22,6 +22,11 @@ export const Route = createFileRoute("/api/public/mobile-pre-registrations/$id")
         name: "getConfirmCandidates",
         input: z.object({ id: z.uuid() }),
         output: z.object({
+          review:z.object({
+            revision:z.string(), oldCount:z.number(),newCount:z.number(),
+            fees:z.array(z.object({title:z.string(),value:z.string()})),
+            rows:z.array(z.object({before:z.string(),after:z.string(),tag:z.string()})),
+          }).nullable().optional(),
           candidates: z.array(z.object({
             id: z.string(), name: z.string(), denomination: z.string().nullable(), peopleCount: z.number(), exact: z.boolean(),
             address: z.object({ incoming: z.string(), existing: z.string(), verdict: z.string() }),
@@ -33,12 +38,14 @@ export const Route = createFileRoute("/api/public/mobile-pre-registrations/$id")
           const db = await adminDb();
           await requireActiveRegistration(db, input.id);
           const { loadChurchCandidates } = await import("@/lib/pre-registration-confirm.server");
-          return { candidates: await friendly(() => loadChurchCandidates(db, input.id)) };
+          const {loadReview}=await import("@/lib/review-preview.server");
+          const review=await friendly(()=>loadReview(db,input.id));
+          return { review, candidates: await friendly(() => loadChurchCandidates(db, input.id)) };
         },
       }),
       apiPost({
         name: "confirmPreRegistration",
-        input: z.object({ id: z.uuid(), mode: z.enum(["link", "new"]), churchId: z.uuid().optional() }),
+        input: z.object({ id: z.uuid(), mode: z.enum(["link", "new"]), churchId: z.uuid().optional(), revision:z.string().length(64).optional() }),
         output: z.object({
           churchId: z.string(),
           peopleCount: z.number(),
@@ -53,7 +60,7 @@ export const Route = createFileRoute("/api/public/mobile-pre-registrations/$id")
           // 웹의 확정·재확정과 같은 본문 (잠금, 취소 보관 확인, 운영 명단 반영, 첫 확정 알림톡).
           const { confirmWithLock } = await import("@/lib/pre-registration-confirm.server");
           const result = await friendly(() =>
-            confirmWithLock(db, { id: input.id, mode: input.mode, ...(input.churchId ? { churchId: input.churchId } : {}) }),
+            confirmWithLock(db, { id: input.id, revision:input.revision, mode: input.mode, ...(input.churchId ? { churchId: input.churchId } : {}) }),
           );
           await hintStaffViews(db);
           return {

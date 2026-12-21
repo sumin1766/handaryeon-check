@@ -31,6 +31,7 @@ import { Route as RostersRouteImport } from './routes/rosters'
 import { Route as SegueMergeRouteImport } from './routes/segue-merge'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as Char91DotwellKnownChar93OauthProtectedResourceRouteImport } from './routes/[.well-known]/oauth-protected-resource'
+import { Route as ApiImwebTickRouteImport } from './routes/api/imweb-tick'
 import { Route as ApplyTokenRouteImport } from './routes/apply_.$token'
 import { Route as ApplyLookupRouteImport } from './routes/apply_.lookup'
 import { Route as DotlovableOauthConsentRouteImport } from './routes/[.]lovable.oauth.consent'
@@ -163,6 +164,11 @@ const Char91DotwellKnownChar93OauthProtectedResourceRoute =
     path: '/.well-known/oauth-protected-resource',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiImwebTickRoute = ApiImwebTickRouteImport.update({
+  id: '/api/imweb-tick',
+  path: '/api/imweb-tick',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApplyTokenRoute = ApplyTokenRouteImport.update({
   id: '/apply_/$token',
   path: '/apply/$token',
@@ -297,6 +303,7 @@ export interface FileRoutesByFullPath {
   '/segue-merge': typeof SegueMergeRoute
   '/settings': typeof SettingsRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
+  '/api/imweb-tick': typeof ApiImwebTickRoute
   '/apply/$token': typeof ApplyTokenRoute
   '/apply/lookup': typeof ApplyLookupRoute
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
@@ -341,6 +348,7 @@ export interface FileRoutesByTo {
   '/segue-merge': typeof SegueMergeRoute
   '/settings': typeof SettingsRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
+  '/api/imweb-tick': typeof ApiImwebTickRoute
   '/apply/$token': typeof ApplyTokenRoute
   '/apply/lookup': typeof ApplyLookupRoute
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
@@ -386,6 +394,7 @@ export interface FileRoutesById {
   '/segue-merge': typeof SegueMergeRoute
   '/settings': typeof SettingsRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
+  '/api/imweb-tick': typeof ApiImwebTickRoute
   '/apply_/$token': typeof ApplyTokenRoute
   '/apply_/lookup': typeof ApplyLookupRoute
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
@@ -432,6 +441,7 @@ export interface FileRouteTypes {
     | '/segue-merge'
     | '/settings'
     | '/.well-known/oauth-protected-resource'
+    | '/api/imweb-tick'
     | '/apply/$token'
     | '/apply/lookup'
     | '/.lovable/oauth/consent'
@@ -476,6 +486,7 @@ export interface FileRouteTypes {
     | '/segue-merge'
     | '/settings'
     | '/.well-known/oauth-protected-resource'
+    | '/api/imweb-tick'
     | '/apply/$token'
     | '/apply/lookup'
     | '/.lovable/oauth/consent'
@@ -520,6 +531,7 @@ export interface FileRouteTypes {
     | '/segue-merge'
     | '/settings'
     | '/.well-known/oauth-protected-resource'
+    | '/api/imweb-tick'
     | '/apply_/$token'
     | '/apply_/lookup'
     | '/.lovable/oauth/consent'
@@ -565,6 +577,7 @@ export interface RootRouteChildren {
   SegueMergeRoute: typeof SegueMergeRoute
   SettingsRoute: typeof SettingsRoute
   Char91DotwellKnownChar93OauthProtectedResourceRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
+  ApiImwebTickRoute: typeof ApiImwebTickRoute
   ApplyTokenRoute: typeof ApplyTokenRoute
   ApplyLookupRoute: typeof ApplyLookupRoute
   DotlovableOauthConsentRoute: typeof DotlovableOauthConsentRoute
@@ -739,6 +752,13 @@ declare module '@tanstack/react-router' {
       path: '/.well-known/oauth-protected-resource'
       fullPath: '/.well-known/oauth-protected-resource'
       preLoaderRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/imweb-tick': {
+      id: '/api/imweb-tick'
+      path: '/api/imweb-tick'
+      fullPath: '/api/imweb-tick'
+      preLoaderRoute: typeof ApiImwebTickRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/apply_/$token': {
@@ -937,6 +957,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   Char91DotwellKnownChar93OauthProtectedResourceRoute:
     Char91DotwellKnownChar93OauthProtectedResourceRoute,
+  ApiImwebTickRoute: ApiImwebTickRoute,
   ApplyTokenRoute: ApplyTokenRoute,
   ApplyLookupRoute: ApplyLookupRoute,
   DotlovableOauthConsentRoute: DotlovableOauthConsentRoute,
