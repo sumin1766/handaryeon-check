@@ -2,7 +2,7 @@ import { CampBackground } from "./CampBackground";
 import { NoticeActions, NoticeStatus } from "./NoticeActions";
 import { isAuthError, signOut, useReadySession } from "@/lib/session";
 import type { ReactElement } from "react";
-import { useFocusEffect } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AppState,
@@ -265,6 +265,24 @@ export function HomepageOrders({
               </Text>
             ) : null}
           </Pressable>
+          {seasonId && !failed ? (
+            <Button
+              variant="tinted"
+              accessibilityLabel={item.churchName + " 신청 관리"}
+              onPress={() =>
+                router.push({
+                  pathname: "/order-tools",
+                  params: { seasonId, orderNo: item.orderNo },
+                })
+              }
+            >
+              {[item.rosterNotice, item.feeNotice].includes("failed")
+                ? "실패 사유 · 신청 관리"
+                : admin
+                  ? "접수 연결 · 발송 관리"
+                  : "접수 연결 관리"}
+            </Button>
+          ) : null}
           {digits ? (
             <Pressable
               accessibilityRole="button"

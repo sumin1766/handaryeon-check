@@ -340,6 +340,21 @@ test("명단이 연결되고 납부되면 각각 표시와 재발송 대상에�
   ];
   tables.imweb_roster_attempts = [{ ...key, status: "sent", attempted_at: "2026-01-02" }];
   tables.imweb_fee_attempts = [{ ...key, status: "sent", attempted_at: "2026-01-02" }];
+  const details = (role: string) =>
+    call("order-tools", "POST", { seasonId, orderNo: "test" }, role);
+  tables.imweb_send_contacts = [{ ...key, phone: "01000000001", manager_name: "관리자" }];
+  Object.assign(tables.imweb_roster_attempts[0], { status: "failed", reason: "번호 오류" });
+  Object.assign(tables.imweb_fee_attempts[0], { status: "failed", reason: "템플릿 오류" });
+  const staff = await details("staff");
+  expect(staff.contact).toBeNull();
+  expect(staff.failures.map((f: { reason: string }) => f.reason)).toEqual([
+    "번호 오류",
+    "템플릿 오류",
+  ]);
+  expect((await details("admin")).contact.phone).toBe("01000000001");
+  tables.imweb_send_contacts = [];
+  tables.imweb_roster_attempts[0].status = "sent";
+  tables.imweb_fee_attempts[0].status = "sent";
   const read = async () => (await call("homepage-orders", "GET", undefined, "staff")).orders[0];
   const preview = (kind: string, includeSent = true) =>
     call("homepage-orders", "POST", { seasonId, kind, includeSent, orderNos: ["test"] }, "admin");
@@ -477,13 +492,80 @@ test("모의 발송은 안내별 템플릿을 사용하고 변경된 미리보�
 
 test("홈페이지 신청 동기화는 활성 시즌의 담당자만 실행하고 최신 사본은 재사용", async () => {
   const input = { seasonId, onlyIfStale: true };
-  tables.imweb_sync_state = [{season_id:seasonId, synced_at:new Date().toISOString()}];
+  tables.imweb_sync_state = [{ season_id: seasonId, synced_at: new Date().toISOString() }];
   await call("homepage-orders", "PATCH", input, "user", 403);
-  await call("homepage-orders", "PATCH", {...input,seasonId:old}, "staff", 409);
-  await call("homepage-orders", "PATCH", {seasonId}, "admin", 400);
+  await call("homepage-orders", "PATCH", { ...input, seasonId: old }, "staff", 409);
+  await call("homepage-orders", "PATCH", { seasonId }, "admin", 400);
   for (const role of ["staff", "admin"]) {
     const result = await call("homepage-orders", "PATCH", input, role);
     expect(result.busy).toBe(false);
     expect(result.message).toContain("최근");
   }
+});
+
+test("모바일 신청 관리 권한, 활성 시즌, 발송 번호 보호", async () => {
+  const key = { seasonId, orderNo: "mock" };
+  await call("order-tools", "POST", key, "user", 403);
+  await call("order-tools", "PATCH", { ...key, registrationId: null }, "user", 403);
+  await call("order-tools", "PATCH", { ...key, registrationId: null, seasonId: old }, "staff", 409);
+  await call("order-tools", "PATCH", key, "staff", 400);
+  const contact = { ...key, phone: "", name: "모의", reset: false };
+  await call("order-tools", "PUT", contact, "staff", 403);
+  await call("order-tools", "PUT", contact, "admin", 400);
+  await call("order-tools", "PUT", { ...contact, reset: true, seasonId: old }, "admin", 409);
+});
+test("모바일 엑셀은 스태프 전용, 현재 시즌에서만 집계", async () => {
+  for (const kind of ["roster", "rooms", "places"])
+    await call("table-export", "POST", { kind, ids: [] }, "user", 403);
+  tables.pre_registrations = [];
+  tables.lodgings = [
+    { id: room, season_id: seasonId, name: "101호", building: "본관", gender: "F", active: true },
+  ];
+  tables.places = [
+    { season_id: old, name: "지난 시즌" },
+    { season_id: seasonId, name: "강당" },
+  ];
+  tables.people = [
+    { church_id: dept, gender: "F", lodging_id: room, lodging: true },
+    { church_id: dept, gender: "M", lodging: false },
+    { church_id: old, gender: "M", lodging_id: room },
+  ];
+  const get = async (kind: string, ids: string[] = []) =>
+    (await call("table-export", "POST", { kind, ids }, "staff")).rows;
+  expect(await get("roster", [dept])).toEqual([
+    ["세계로 중등부", "테스트", "", "담당 / 000", "1", "1", "2"],
+  ]);
+  await call("table-export", "POST", { kind: "roster", ids: [old] }, "admin", 409);
+  expect(await get("rooms")).toEqual([["101호", "본관", "", "여", "세계로 중등부", "0", "1", "1"]]);
+  expect(await get("places")).toEqual([
+    ["숙소", "101호", "본관", ""],
+    ["장소", "강당", "", ""],
+  ]);
+});
+
+test("스태프 수동 연결·해제와 전체관리자 수신처 변경·복원은 주문 원본을 유지", async () => {
+  const key = { seasonId, orderNo: "mock" };
+  const original = {
+    season_id: seasonId,
+    order_no: "mock",
+    manager_name: "원본",
+    manager_phone: "01000000000",
+  };
+  tables.imweb_orders = [{ ...original }];
+  tables.pre_registrations = [{ id: dept, season_id: seasonId }];
+  tables.imweb_order_links = [{ order_no: "mock" }];
+  tables.imweb_send_contacts = [{ order_no: "mock", season_id: seasonId }];
+  await call("order-tools", "PATCH", { ...key, registrationId: dept }, "staff");
+  expect(tables.imweb_order_links[0].pre_registration_id).toBe(dept);
+  await call("order-tools", "PATCH", { ...key, registrationId: null }, "staff");
+  expect(tables.imweb_order_links[0]).toMatchObject({ pre_registration_id: null, manual: true });
+  const contact = { ...key, phone: "010-0000-0001", name: "발송담당", reset: false };
+  await call("order-tools", "PUT", contact, "admin");
+  expect(tables.imweb_send_contacts[0]).toMatchObject({
+    phone: "01000000001",
+    manager_name: "발송담당",
+  });
+  await call("order-tools", "PUT", { ...contact, reset: true }, "admin");
+  expect(tables.imweb_send_contacts).toEqual([]);
+  expect(tables.imweb_orders).toEqual([original]);
 });

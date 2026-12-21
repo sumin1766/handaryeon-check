@@ -1,3 +1,4 @@
+import { TableExport } from "@/components/app/TableExport";
 import { CampBackground } from "@/components/app/CampBackground";
 import { isAuthError, signOut } from "@/lib/session";
 import { router, useFocusEffect } from "expo-router";
@@ -113,6 +114,7 @@ export default function RosterScreen() {
               value={filter}
               onChange={setFilter}
             />
+            {data && !failed ? <TableExport kind="roster" ids={shown.map(c=>c.id)} /> : null}
             {failed && !data ? <LoadFailed what="명단" onRetry={() => void reload()} /> : null}
             {loading && !data ? <SkeletonRows /> : null}
           </View>

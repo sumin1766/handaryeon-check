@@ -118,6 +118,20 @@ export function deleteBathCoupon(input: DeleteBathCouponInput): Promise<DeleteBa
   return api.delete<DeleteBathCouponOutput>(`/api/public/mobile-bath-coupons` + "?input=" + encodeURIComponent(JSON.stringify(input)));
 }
 
+export interface ExportMobileTableInput {
+  kind: "roster" | "rooms" | "places";
+  /**
+   * @maxItems 10000
+   */
+  ids: string[];
+}
+export interface ExportMobileTableOutput {
+  rows: string[][];
+}
+export function exportMobileTable(input: ExportMobileTableInput): Promise<ExportMobileTableOutput> {
+  return api.post<ExportMobileTableOutput>(`/api/public/mobile-table-export`, input);
+}
+
 export interface GetChurchInput {
   id: string;
 }
@@ -232,6 +246,36 @@ export interface GetDashboardOutput {
 }
 export function getDashboard(): Promise<GetDashboardOutput> {
   return api.get<GetDashboardOutput>(`/api/public/mobile-dashboard`);
+}
+
+export interface GetOrderToolsInput {
+  seasonId: string;
+  orderNo: string;
+}
+export interface GetOrderToolsOutput {
+  church: string;
+  original: string;
+  linked: string | null;
+  contact: {
+    phone: string;
+    name: string;
+  } | null;
+  failures: {
+    kind: string;
+    reason: string;
+    time: string;
+  }[];
+  registrations: {
+    id: string;
+    church: string;
+    manager: string;
+    phone: string;
+    count: number;
+    reason: string;
+  }[];
+}
+export function getOrderTools(input: GetOrderToolsInput): Promise<GetOrderToolsOutput> {
+  return api.post<GetOrderToolsOutput>(`/api/public/mobile-order-tools`, input);
 }
 
 export interface GetQuickOnsiteOutput {
@@ -632,6 +676,32 @@ export interface SetIntakeDefaultOutput {
 }
 export function setIntakeDefault(input: SetIntakeDefaultInput): Promise<SetIntakeDefaultOutput> {
   return api.post<SetIntakeDefaultOutput>(`/api/public/mobile-session`, input).then((data) => _knownEnums(data, {"props":{"intakeDefault":{"enum":["pre","onsite"]}}}) as SetIntakeDefaultOutput);
+}
+
+export interface SetOrderContactInput {
+  seasonId: string;
+  orderNo: string;
+  phone: string;
+  name: string;
+  reset: boolean;
+}
+export interface SetOrderContactOutput {
+  ok: boolean;
+}
+export function setOrderContact(input: SetOrderContactInput): Promise<SetOrderContactOutput> {
+  return api.put<SetOrderContactOutput>(`/api/public/mobile-order-tools`, input);
+}
+
+export interface SetOrderLinkInput {
+  seasonId: string;
+  orderNo: string;
+  registrationId: string | null;
+}
+export interface SetOrderLinkOutput {
+  ok: boolean;
+}
+export function setOrderLink(input: SetOrderLinkInput): Promise<SetOrderLinkOutput> {
+  return api.patch<SetOrderLinkOutput>(`/api/public/mobile-order-tools`, input);
 }
 
 export interface SetPreRegistrationPaidInput {

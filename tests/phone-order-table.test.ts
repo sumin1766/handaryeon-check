@@ -76,3 +76,19 @@ test("open exported XLSX with independent reader, check styles and values", asyn
   expect(ws.views[0]?.state).toBe("frozen");
   expect(ws.autoFilter).toBe("A1:R4");
 });
+
+import { reportFile, reports } from "../expo/lib/report-table";
+test("세 보고서의 한글, 숫자, 수식 문자열과 필터 범위 유지", async () => {
+  for (const kind of ["roster", "rooms", "places"] as const) {
+    const { title, headers, numeric } = reports[kind];
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.load(
+      Buffer.from(reportFile(kind, [headers.map((_, i) => (i >= numeric ? "12" : "=1+2"))])),
+    );
+    const sheet = book.getWorksheet(title)!;
+    expect(sheet.columnCount).toBe(headers.length);
+    expect(sheet.getCell("A2").value).toBe("=1+2");
+    expect(sheet.getCell(2, headers.length).value).toBe(kind === "places" ? "=1+2" : 12);
+    expect(sheet.autoFilter).toBe("A1:" + String.fromCharCode(headers.length + 64) + "2");
+  }
+});

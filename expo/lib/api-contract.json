@@ -343,6 +343,59 @@
       }
     },
     {
+      "name": "exportMobileTable",
+      "method": "POST",
+      "path": "/api/public/mobile-table-export",
+      "file": "src/routes/api/public/mobile-table-export.ts",
+      "public": false,
+      "input": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "roster",
+              "rooms",
+              "places"
+            ]
+          },
+          "ids": {
+            "maxItems": 10000,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "ids"
+        ]
+      },
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "getChurch",
       "method": "GET",
       "path": "/api/public/mobile-churches/$id",
@@ -887,6 +940,145 @@
           "lodging",
           "nonLodging",
           "preRegistrations"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "getOrderTools",
+      "method": "POST",
+      "path": "/api/public/mobile-order-tools",
+      "file": "src/routes/api/public/mobile-order-tools.ts",
+      "public": false,
+      "input": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "seasonId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+          },
+          "orderNo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "seasonId",
+          "orderNo"
+        ]
+      },
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "church": {
+            "type": "string"
+          },
+          "original": {
+            "type": "string"
+          },
+          "linked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "contact": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "phone": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "phone",
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failures": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "time": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "reason",
+                "time"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "registrations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "church": {
+                  "type": "string"
+                },
+                "manager": {
+                  "type": "string"
+                },
+                "phone": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "number"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "church",
+                "manager",
+                "phone",
+                "count",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "church",
+          "original",
+          "linked",
+          "contact",
+          "failures",
+          "registrations"
         ],
         "additionalProperties": false
       }
@@ -2581,6 +2773,113 @@
       }
     },
     {
+      "name": "setOrderContact",
+      "method": "PUT",
+      "path": "/api/public/mobile-order-tools",
+      "file": "src/routes/api/public/mobile-order-tools.ts",
+      "public": false,
+      "input": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "seasonId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+          },
+          "orderNo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "reset": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "seasonId",
+          "orderNo",
+          "phone",
+          "name",
+          "reset"
+        ]
+      },
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "setOrderLink",
+      "method": "PATCH",
+      "path": "/api/public/mobile-order-tools",
+      "file": "src/routes/api/public/mobile-order-tools.ts",
+      "public": false,
+      "input": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "seasonId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+          },
+          "orderNo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "registrationId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "seasonId",
+          "orderNo",
+          "registrationId"
+        ]
+      },
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "setPreRegistrationPaid",
       "method": "PATCH",
       "path": "/api/public/mobile-pre-registration-paid",
@@ -2923,6 +3222,7 @@
     "src/lib/change-diff.ts": "sha256:74a5c7bd9fadff067459c3a806f7c535f735d7b1538ac3f2e49e8da46190e66b",
     "src/lib/imweb-orders.server.ts": "sha256:c1bca880452ea041b37e8a135bccfdee5104f572ffc35f6d3ca0063a1bd602d6",
     "src/lib/imweb-orders.ts": "sha256:852e7ea2fa599722120fc724d3e8b063ea916ee0eea6f5a64ce044671cc1836f",
+    "src/lib/korea-regions.ts": "sha256:54b1aa3a608aa0959185ef3e00111ef542b517a2832b7bde36e0fab84fb7a19e",
     "src/lib/member-categories.ts": "sha256:d73e88681da3607804cf6140fe3c70a376056435d6cc3a38d78b64eb2b37c49f",
     "src/lib/mobile-api.server.ts": "sha256:95411ece0f8baaf573fbf8c8a457b0364a13fbce2f4219a15dd8e8701aa1a00f",
     "src/lib/mobile-quick.server.ts": "sha256:0af2b7221af4f4137009335b2e76a21a10342bab2b39dd086136d6cafe64431c",
@@ -2931,6 +3231,7 @@
     "src/lib/pre-registration-basic-info.ts": "sha256:f44e58c6dd150f880680cfde52169e7a5469fe1707d1c990467c51597fb8942d",
     "src/lib/pre-registration-confirm.server.ts": "sha256:2fafdc65f28f0119c5b7789f5afb88fe0d2c744622030ba70b412c02056fa416",
     "src/lib/qr-checkin.server.ts": "sha256:aedcfffc8af2763825486d54800e60d15f378d6b396aa3c283b19322aa95c013",
+    "src/lib/region-stats.ts": "sha256:28543c1a7678fab492b086b721b6387613eebd28fb0f7781973d6e00f78c8397",
     "src/lib/registry-change-log.server.ts": "sha256:48e0ced34c764aac8d15e5b003d4f0adf00882ef7ac2327cde9166c32dec8af6",
     "src/lib/review-preview.server.ts": "sha256:d900acf74003e7d2de1e512be2e93fd7ab7543365dc48a1b34a178f598302f3b",
     "src/lib/roster-edit.ts": "sha256:eee2e819b43e357a8d3592ab811fbc4a35978f3bb9bfbc7093213f68f3fdde4c",
@@ -2945,12 +3246,14 @@
     "src/routes/api/public/mobile-homepage-orders.ts": "sha256:1838d78b63981160400651022b1dfc7978ab61d249322b3d841d543d5638f4d0",
     "src/routes/api/public/mobile-lodgings.ts": "sha256:9a8b4fa8820d6d52b2072c5da65996348dcde2651dbc7a09b8a26b48ad0cc4d9",
     "src/routes/api/public/mobile-onsite.ts": "sha256:1de39af15e7cb12ec36634e725c87ce5e77e37b1636bd51444642576478c7977",
+    "src/routes/api/public/mobile-order-tools.ts": "sha256:72d7f8ae239e0365c6feec9a282bf7cd941c79fa62fed78ab7fb9d1f4c8b9b29",
     "src/routes/api/public/mobile-places.ts": "sha256:b1f1df2a90a1307db2640412a02fae5fb5fe2478ce65b215929ee17433eba6c8",
     "src/routes/api/public/mobile-pre-registration-paid.ts": "sha256:b723adba08aefd371bc7bf7979a32bd59c6285e37ee222ac3fee0f62611e4ff6",
     "src/routes/api/public/mobile-pre-registrations.$id.ts": "sha256:4cb3003d464dd51fe10b303ad9daf33b9f9cae3d40262221d3b50fb72b39efb9",
     "src/routes/api/public/mobile-pre-registrations.ts": "sha256:6de736c46cdb8b272e0e8b55977e105ad5189201a81a34a56b579894007a8095",
     "src/routes/api/public/mobile-quick-onsite.ts": "sha256:c32548dda83e6e79cf0b8583c4d834624db2f96f5a8bcc58153653cd5ce0a306",
     "src/routes/api/public/mobile-session.ts": "sha256:1a4f8b6c412a8250f1e088fc11a1fdf7e7ea799b77c26e648e62ee364643ba24",
+    "src/routes/api/public/mobile-table-export.ts": "sha256:a24b7ea0953cb92242ee6983e43ceec0856d5ceb1f41d4c4daff661dfa566870",
     "src/routes/api/public/version.ts": "sha256:a0e9680baf0700f6716d068920d21c470034b70aa4461ab38f1d02f25bf5c49b"
   }
 }

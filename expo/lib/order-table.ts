@@ -166,7 +166,16 @@ export function clipboardTable(rows: Order[], csv = false) {
   return { plain, html };
 }
 export function workbook(rows: Order[]) {
-  const grid = orderTable(rows);
+  return tableWorkbook(
+    orderTable(rows),
+    "홈페이지 신청",
+    [8, 26, 18, 22, 16, 19, 12, 18, 16, 17, 24, 24, 18, 25, 30, 20, 16, 25],
+    8,
+  );
+}
+export function tableWorkbook(grid: Cell[][], title: string, widths: number[], amount = -1) {
+  if (!widths.length || widths.length > 26 || grid.some((row) => row.length !== widths.length))
+    throw Error("표 열 수 오류");
   const ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
     rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
   const xml = (s: string) => strToU8('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' + s);
@@ -187,7 +196,7 @@ export function workbook(rows: Order[]) {
         row
           .map((v, j) => {
             const ref = String.fromCharCode(65 + j) + (i + 1),
-              style = i === 0 ? 1 : (i % 2 ? 2 : 4) + (j === 8 ? 1 : 0);
+              style = i === 0 ? 1 : (i % 2 ? 2 : 4) + (j === amount ? 1 : 0);
             return (
               `<c r="${ref}" s="${style}" ` +
               (typeof v === "number"
@@ -200,7 +209,7 @@ export function workbook(rows: Order[]) {
         "</row>",
     )
     .join("");
-  const widths = [8, 26, 18, 22, 16, 19, 12, 18, 16, 17, 24, 24, 18, 25, 30, 20, 16, 25];
+
   const cols = widths
     .map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`)
     .join("");
@@ -231,7 +240,7 @@ export function workbook(rows: Order[]) {
       ),
       "_rels/.rels": links(["officeDocument"], ["xl/workbook.xml"]),
       "xl/workbook.xml": xml(
-        `<workbook xmlns="${ns}" xmlns:r="${rel}"><sheets><sheet name="홈페이지 신청" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+        `<workbook xmlns="${ns}" xmlns:r="${rel}"><sheets><sheet name="${escapeXml(title)}" sheetId="1" r:id="rId1"/></sheets></workbook>`,
       ),
       "xl/_rels/workbook.xml.rels": links(
         ["worksheet", "styles"],
@@ -241,7 +250,7 @@ export function workbook(rows: Order[]) {
         `<styleSheet xmlns="${ns}"><fonts count="2"><font><sz val="11"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF513B8D"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF6F3FF"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6">${styles}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
       ),
       "xl/worksheets/sheet1.xml": xml(
-        `<worksheet xmlns="${ns}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${cols}</cols><sheetData>${cells}</sheetData><autoFilter ref="A1:R${grid.length}"/></worksheet>`,
+        `<worksheet xmlns="${ns}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${cols}</cols><sheetData>${cells}</sheetData><autoFilter ref="A1:${String.fromCharCode(64 + widths.length)}${grid.length}"/></worksheet>`,
       ),
     },
     { level: 1 },

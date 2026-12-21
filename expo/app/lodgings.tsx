@@ -1,3 +1,4 @@
+import { TableExport } from "@/components/app/TableExport";
 import { CampBackground } from "@/components/app/CampBackground";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
@@ -91,6 +92,7 @@ export default function LodgingsScreen() {
           {loading && !data ? <SkeletonRows /> : null}
           {data ? (
             <>
+            {data && !failed ? <TableExport kind="rooms" /> : null}
               <SectionTitle>{`미배정 ${waiting.reduce((n, w) => n + w.count, 0)}명`}</SectionTitle>
               {waiting.length ? (
                 <Group>

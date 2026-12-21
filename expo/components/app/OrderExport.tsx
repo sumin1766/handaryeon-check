@@ -30,26 +30,7 @@ export function OrderExport({
     setInfo("");
     try {
       if (kind === "xlsx") {
-        if (!(await isAvailableAsync())) throw Error("share");
-        const file = new File(
-          Paths.cache,
-          "홈페이지신청_" +
-            label +
-            "_" +
-            kst(new Date().toISOString()).replace(/[-: ]/g, "") +
-            ".xlsx",
-        );
-        try {
-          file.create({ overwrite: true });
-          file.write(workbook(rows));
-          await shareAsync(file.uri, {
-            mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            UTI: "org.openxmlformats.spreadsheetml.sheet",
-            dialogTitle: "엑셀 파일 저장 또는 공유",
-          });
-        } finally {
-          if (file.exists) file.delete();
-        }
+        await shareWorkbook("홈페이지신청_" + label, workbook(rows));
       } else {
         const { plain, html } =
           kind === "short"
@@ -119,4 +100,24 @@ export function OrderExport({
       ) : null}
     </View>
   );
+}
+
+export async function shareWorkbook(label: string, bytes: Uint8Array) {
+  if (!(await isAvailableAsync())) throw Error("share");
+  const file = new File(
+    Paths.cache,
+
+    label + "_" + kst(new Date().toISOString()).replace(/[-: ]/g, "") + ".xlsx",
+  );
+  try {
+    file.create({ overwrite: true });
+    file.write(bytes);
+    await shareAsync(file.uri, {
+      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      UTI: "org.openxmlformats.spreadsheetml.sheet",
+      dialogTitle: "엑셀 파일 저장 또는 공유",
+    });
+  } finally {
+    if (file.exists) file.delete();
+  }
 }

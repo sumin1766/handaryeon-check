@@ -1,3 +1,4 @@
+import { TableExport } from "@/components/app/TableExport";
 import { CampBackground } from "@/components/app/CampBackground";
 import { Stack } from "expo-router";
 import { useState } from "react";
@@ -90,6 +91,7 @@ export default function PlacesScreen() {
           <View className="gap-item pb-item">
             {failed && !data ? <LoadFailed what="장소 목록" onRetry={() => void reload()} /> : null}
             {loading && !data ? <SkeletonRows /> : null}
+            {data && !failed ? <TableExport kind="places" /> : null}
             {data?.places.length ? (
               <Input value={query} onChangeText={setQuery} placeholder="장소·용도 검색" autoCorrect={false} accessibilityLabel="장소 검색" className="bg-card" />
             ) : null}

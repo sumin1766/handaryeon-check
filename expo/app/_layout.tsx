@@ -65,6 +65,7 @@ function AppStack() {
       <Stack.Screen name="(tabs)" />
       <Stack.Protected guard={session?.role === "admin" || session?.role === "staff"}>
         <Stack.Screen name="orders" />
+        <Stack.Screen name="order-tools" />
         <Stack.Screen name="places" />
         <Stack.Screen name="bath" />
         <Stack.Screen name="roster-edit/[id]" />
