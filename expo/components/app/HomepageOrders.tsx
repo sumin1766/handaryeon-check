@@ -191,15 +191,28 @@ export function HomepageOrders({
     : missing
       ? "명단미제출"
       : (FILTERS.find((f) => f.key === filter)?.label ?? (hasFilter ? "검색" : "전체"));
+  const list = useRef<FlatList<Order>>(null);
+  const reveal = useRef<string | null>(null);
+  const showSelectedCard = () => {
+    const orderNo = reveal.current;
+    reveal.current = null;
+    if (!orderNo) return;
+    requestAnimationFrame(() => {
+      const index = orders.findIndex((o) => o.orderNo === orderNo);
+      if (index >= 0) list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
+    });
+  };
   const renderItem = ({ item }: { item: Order }) => {
     const match = MATCH[item.match] ?? { label: "기타", tone: "neutral" as const };
     const digits = item.managerPhone.replace(/\D/g, "");
     const checked = chosenSet.has(item.orderNo);
     const selectable = admin && !failed && item.group !== "cancelled";
-    const toggle = () =>
+    const toggle = () => {
+      if (!dock && !checked) reveal.current = item.orderNo;
       setSelected((ids) =>
         ids.includes(item.orderNo) ? ids.filter((n) => n !== item.orderNo) : [...ids, item.orderNo],
       );
+    };
     return (
       <View
         className={cn(
@@ -271,6 +284,14 @@ export function HomepageOrders({
     <>
       {header ? <CampBackground /> : null}
       <FlatList
+        ref={list}
+        onScrollToIndexFailed={({ index, highestMeasuredFrameIndex }) => {
+          if (highestMeasuredFrameIndex >= 0)
+            list.current?.scrollToIndex({
+              index: Math.min(index, highestMeasuredFrameIndex),
+              viewPosition: 0.5,
+            });
+        }}
         className="flex-1"
         data={orders}
         keyExtractor={(o) => o.orderNo}
@@ -457,6 +478,8 @@ export function HomepageOrders({
       />
       {dock && seasonId ? (
         <View
+          testID="selection-toolbar"
+          onLayout={showSelectedCard}
           style={{
             paddingBottom: tabInsets
               ? Platform.OS === "ios"
