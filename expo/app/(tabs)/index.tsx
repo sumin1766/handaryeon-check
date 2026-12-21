@@ -1,7 +1,6 @@
 import { CampBackground } from "@/components/app/CampBackground";
-import { useCallback } from "react";
-import { router, useFocusEffect } from "expo-router";
-import { AppState, Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { router } from "expo-router";
+import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 
 import { Badge, Group, Divider, LoadFailed, Notice, ScreenTitle, SectionTitle, Icon } from "@/components/app/parts";
 import { Meter } from "@/components/native";
@@ -71,19 +70,6 @@ export default function DashboardScreen() {
   const colors = useThemeColors();
   const session = useReadySession();
   const { data, failed, loading, refreshing, reload, refresh } = useApi(getDashboard);
-
-  useFocusEffect(useCallback(() => {
-    const timer = setInterval(() => {
-      if (AppState.currentState === "active") void reload();
-    }, 60000);
-    const sub = AppState.addEventListener("change", (state) => {
-      if (state === "active") void reload();
-    });
-    return () => {
-      clearInterval(timer);
-      sub.remove();
-    };
-  }, [reload]));
 
   const arrived = data?.checkedInChurches ?? 0;
   const churches = data?.churchCount ?? 0;

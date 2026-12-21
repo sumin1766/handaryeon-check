@@ -1,3 +1,4 @@
+import { startPhoneSync } from "@/lib/phone-sync";
 import { CampBackground } from "@/components/app/CampBackground";
 import { Fragment, type ReactNode, useEffect } from "react";
 import { AppState, View } from "react-native";
@@ -11,6 +12,9 @@ import { LoginScreen } from "./LoginScreen";
 /** Shows the app only after the saved password is confirmed; otherwise the password screen. */
 export function SessionGate({ children }: { children: ReactNode }) {
   const session = useSession();
+  useEffect(() => {
+    if (session.status === "ready") return startPhoneSync();
+  }, [session.status]);
 
   useEffect(() => {
     void bootSession();

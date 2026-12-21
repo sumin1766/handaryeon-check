@@ -63,7 +63,7 @@ export function GlassActions(props: GlassActionsProps) {
   const children = before ? [...shown.reverse(), toggle] : [toggle, ...shown];
   const Stack = direction === "left" || direction === "right" ? HStack : VStack;
   return (
-    <Host matchContents colorScheme={scheme}>
+    <Host matchContents ignoreSafeArea="all" colorScheme={scheme}>
       <Namespace id={ns}>
         {/* Container spacing below the stack's keeps the circles apart at rest; they fuse only while moving. */}
         <GlassEffectContainer

@@ -2,7 +2,7 @@ import { hintStaffViews } from "@/lib/mobile-api.server";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod/v4";
 
-import { apiGet, apiHandlers, apiPost, apiPut, apiError } from "@/lib/api-route";
+import { apiGet, apiHandlers, apiPatch, apiPost, apiPut, apiError } from "@/lib/api-route";
 import { inOrderGroup, orderGroupTotals, paymentLabel, visibleNotices } from "@/lib/imweb-orders";
 import {
   adminDb,
@@ -98,6 +98,22 @@ export const Route = createFileRoute("/api/public/mobile-homepage-orders")({
               feeNotice: visibleNotices(o).fee?.status ?? null,
             })),
           };
+        },
+      }),
+      apiPatch({
+        name: "syncHomepageOrders",
+        input: z.object({ seasonId: z.uuid(), onlyIfStale: z.boolean() }),
+        output: z.object({ busy: z.boolean(), message: z.string() }),
+        handler: async ({ userId, input }) => {
+          requireStaff(userId);
+          const db = await adminDb();
+          const season = await requireSeason(db);
+          if (season.id !== input.seasonId)
+            throw apiError(409, "시즌이 바뀌었습니다. 다시 확인해 주세요.");
+          const { syncImweb } = await import("@/lib/imweb-orders.server");
+          const result = await friendly(() => syncImweb(db, season.id, input.onlyIfStale));
+          if (!result.busy && !result.cached) await hintStaffViews(db);
+          return result;
         },
       }),
       apiPost({

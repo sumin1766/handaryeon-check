@@ -1,4 +1,6 @@
 // lovable-skill: expo-backend-api@11. A newer skill release replaces this file; extend behavior in app code.
+import { isMutation } from "./live-refresh";
+import { notifySaved } from "./phone-sync";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
 
@@ -154,6 +156,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     }
   }
   if (!response.ok) throw new ApiError(response.status, data);
+  if (isMutation(method, path)) notifySaved();
   return data as T;
 }
 

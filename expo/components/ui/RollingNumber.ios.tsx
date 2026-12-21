@@ -41,7 +41,7 @@ export function RollingNumber({
   const text = format(value);
   const moves = reduce ? [] : [animation(Animation.smooth({ duration: 0.45 }), value)];
   return (
-    <Host matchContents colorScheme={scheme}>
+    <Host matchContents ignoreSafeArea="all" colorScheme={scheme}>
       <HStack
         alignment="firstTextBaseline"
         spacing={4}

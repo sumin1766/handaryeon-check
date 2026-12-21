@@ -1,3 +1,4 @@
+import { liveQueue, watchRefresh } from "./live-refresh";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 
@@ -14,8 +15,9 @@ export function useApi<T>(load: () => Promise<T>, key: string = "") {
   const loadRef = useRef(load);
   loadRef.current = load;
   const run = useRef(0);
+  const pending = useRef<Promise<void> | null>(null);
 
-  const reload = useCallback(async (pulled = false) => {
+  const read = useCallback(async (pulled = false) => {
     const id = ++run.current;
     setState((s) => ({ ...s, failed: false, loading: s.data === undefined, refreshing: pulled }));
     try {
@@ -28,10 +30,28 @@ export function useApi<T>(load: () => Promise<T>, key: string = "") {
     }
   }, []);
 
+  const reload = useCallback((pulled = false) => {
+    const task = read(pulled);
+    pending.current = task;
+    return task.finally(() => { if (pending.current === task) pending.current = null; });
+  }, [read]);
+
   useFocusEffect(
     useCallback(() => {
       void reload();
-      return () => { run.current++; };
+      let active = true;
+      const queue = liveQueue(async () => {
+        const current = pending.current;
+        if (current) await current;
+        if (active && !pending.current) await reload();
+      });
+      const unsubscribe = watchRefresh(queue.schedule);
+      return () => {
+        active = false;
+        unsubscribe();
+        queue.stop();
+        run.current++;
+      };
     }, [reload, key]),
   );
 

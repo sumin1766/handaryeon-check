@@ -1,3 +1,4 @@
+export const ORDER_SYNC_INTERVAL = 60_000;
 export type ImwebOrder = {
   order_no: string;
   season_id: string;

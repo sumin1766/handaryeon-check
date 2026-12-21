@@ -45,7 +45,7 @@ export default function BathScreen() {
     setSaving(true);
     try {
       const coupon = await addBathCoupon({ name: name.trim(), qty });
-      setData((d) => ({ ...d, coupons: [coupon, ...d.coupons] }));
+      setData((d) => ({ ...d, coupons: [coupon, ...d.coupons.filter(c => c.id !== coupon.id)] }));
       success();
       toast.show({ message: `${coupon.name} ${coupon.qty}매 ${won(coupon.amount)} 기록` });
       setName("");

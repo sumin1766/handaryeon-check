@@ -2498,6 +2498,48 @@
       }
     },
     {
+      "name": "syncHomepageOrders",
+      "method": "PATCH",
+      "path": "/api/public/mobile-homepage-orders",
+      "file": "src/routes/api/public/mobile-homepage-orders.ts",
+      "public": false,
+      "input": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "seasonId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+          },
+          "onlyIfStale": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "seasonId",
+          "onlyIfStale"
+        ]
+      },
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "busy": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "busy",
+          "message"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "unassignLodging",
       "method": "PATCH",
       "path": "/api/public/mobile-lodgings",
@@ -2758,8 +2800,8 @@
     "src/lib/api-auth.server.ts": "sha256:d021271dc0a50f3a082f494753c2dd8256bb6a0cfd2b501dc6c5830a55d4ea14",
     "src/lib/api-route.ts": "sha256:329612f84a59df70d8ffd91640bb35d99fb8adaab52d1a785ce5b2f804d4ad9c",
     "src/lib/change-diff.ts": "sha256:74a5c7bd9fadff067459c3a806f7c535f735d7b1538ac3f2e49e8da46190e66b",
-    "src/lib/imweb-orders.server.ts": "sha256:75f7b6eac6eda8de31a8fe432d07650a37ac88ffaba163ee902bf9338dc21c3e",
-    "src/lib/imweb-orders.ts": "sha256:84d2fcc0f9494fc8958003f6036020d8dcf41b20115002cbc7bcf80bc8f3a35e",
+    "src/lib/imweb-orders.server.ts": "sha256:cf3b3da0007f9a771d27d1da84024d17281277541c7d2140506117be3786c400",
+    "src/lib/imweb-orders.ts": "sha256:852e7ea2fa599722120fc724d3e8b063ea916ee0eea6f5a64ce044671cc1836f",
     "src/lib/member-categories.ts": "sha256:d73e88681da3607804cf6140fe3c70a376056435d6cc3a38d78b64eb2b37c49f",
     "src/lib/mobile-api.server.ts": "sha256:95411ece0f8baaf573fbf8c8a457b0364a13fbce2f4219a15dd8e8701aa1a00f",
     "src/lib/mobile-quick.server.ts": "sha256:0af2b7221af4f4137009335b2e76a21a10342bab2b39dd086136d6cafe64431c",
@@ -2778,7 +2820,7 @@
     "src/routes/api/public/mobile-churches.$id.ts": "sha256:85c3b1e65038c44fdcc920a6270b61211d99abd5a8560938f4c830f5e3402a8d",
     "src/routes/api/public/mobile-churches.ts": "sha256:634356113b5a301209caaea456afd0aa9380f9b2eea530bd35ad3c93d10f9076",
     "src/routes/api/public/mobile-dashboard.ts": "sha256:966534fa582b3dae4cf0806242e99440c573439138b4d34583b2e063fd8a1f9c",
-    "src/routes/api/public/mobile-homepage-orders.ts": "sha256:6be0118061aed3e23dec9f57f58c4e2cb3430182291a56c46f3ff0b16be1d8a0",
+    "src/routes/api/public/mobile-homepage-orders.ts": "sha256:251d6115e98de09ccfec28a4c3f6c1ed87e7b5611c9ea454dbbd5956a95c2c3a",
     "src/routes/api/public/mobile-lodgings.ts": "sha256:9a8b4fa8820d6d52b2072c5da65996348dcde2651dbc7a09b8a26b48ad0cc4d9",
     "src/routes/api/public/mobile-onsite.ts": "sha256:1de39af15e7cb12ec36634e725c87ce5e77e37b1636bd51444642576478c7977",
     "src/routes/api/public/mobile-places.ts": "sha256:b1f1df2a90a1307db2640412a02fae5fb5fe2478ce65b215929ee17433eba6c8",

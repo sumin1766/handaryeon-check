@@ -622,6 +622,18 @@ export function setPreRegistrationPaid(input: SetPreRegistrationPaidInput): Prom
   return api.patch<SetPreRegistrationPaidOutput>(`/api/public/mobile-pre-registration-paid`, input);
 }
 
+export interface SyncHomepageOrdersInput {
+  seasonId: string;
+  onlyIfStale: boolean;
+}
+export interface SyncHomepageOrdersOutput {
+  busy: boolean;
+  message: string;
+}
+export function syncHomepageOrders(input: SyncHomepageOrdersInput): Promise<SyncHomepageOrdersOutput> {
+  return api.patch<SyncHomepageOrdersOutput>(`/api/public/mobile-homepage-orders`, input);
+}
+
 export interface UnassignLodgingInput {
   lodgingId: string;
   churchId: string;

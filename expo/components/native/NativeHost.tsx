@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import { Host } from "@expo/ui";
 import type { ComponentProps } from "react";
 
@@ -15,6 +16,7 @@ export function NativeHost({
   const scheme = useAppColorScheme();
   return (
     <Host
+      ignoreSafeArea={Platform.OS === "ios" && props.matchContents ? "all" : undefined}
       seedColor={seedColor ?? colors.primary}
       colorScheme={colorScheme ?? scheme}
       {...props}

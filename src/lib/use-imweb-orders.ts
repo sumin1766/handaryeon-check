@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { notifyDataChanged } from "./use-realtime";
 import { toast } from "sonner";
 import { getImwebOrders, syncImwebOrders } from "./imweb-orders.functions";
+import { ORDER_SYNC_INTERVAL } from "./imweb-orders";
 import { useActiveSeason } from "./use-active-season";
 
 export function useImwebOrders(password: string) {
@@ -12,7 +13,7 @@ export function useImwebOrders(password: string) {
   const enabled = !!password && !!season && season.id === activeSeason?.id;
   const read = useServerFn(getImwebOrders),
     synchronize = useServerFn(syncImwebOrders);
-  const automaticAttempt = useRef<string | null>(null);
+  const automaticAttempt = useRef(0);
   const query = useQuery({
     queryKey: ["imweb-orders", activeSeason?.id],
     queryFn: async () => {
@@ -40,7 +41,7 @@ export function useImwebOrders(password: string) {
         return;
       }
       if (!automatic || result.message.includes("오류")) toast.info(result.message);
-      notifyDataChanged();
+      if (!result.cached) notifyDataChanged();
     },
     onError: (e) => {
       void qc.invalidateQueries({queryKey: ["imweb-orders"]});
@@ -48,13 +49,12 @@ export function useImwebOrders(password: string) {
     },
   });
   useEffect(() => {
-    if (!enabled || !query.data || query.isFetching || query.isError || sync.isPending || sync.isError) return;
-    const { seasonId, syncedAt } = query.data;
-    const version = JSON.stringify([seasonId, syncedAt]);
-    if (automaticAttempt.current === version) return;
+    if (!enabled || !query.data || query.isFetching || query.isError || sync.isPending || document.visibilityState !== "visible" || !navigator.onLine) return;
+    const { syncedAt } = query.data;
+    if (Date.now() - automaticAttempt.current < ORDER_SYNC_INTERVAL) return;
     const age = syncedAt ? Date.now() - Date.parse(syncedAt) : NaN;
-    if (Number.isFinite(age) && age >= 0 && age <= 600000) return;
-    automaticAttempt.current = version;
+    if (Number.isFinite(age) && age >= 0 && age < ORDER_SYNC_INTERVAL) return;
+    automaticAttempt.current = Date.now();
     sync.mutate(true);
   }, [enabled, query.data, query.isFetching, query.isError, query.dataUpdatedAt, sync.isPending, sync.isError]);
   return { query, sync, enabled };

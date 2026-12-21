@@ -2,6 +2,7 @@ import { setResponseStatus } from "@tanstack/react-start/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/integrations/supabase/types";
 import {
+  ORDER_SYNC_INTERVAL,
   matchOrder,
   orderLinkCandidates,
   indexMembers,
@@ -426,8 +427,8 @@ export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean) 
       "동기화 상태 조회 실패",
     );
     const age = state?.synced_at ? Date.now() - Date.parse(state.synced_at) : NaN;
-    if (onlyIfStale && age >= 0 && age <= 600000)
-      return { busy: false, message: "최근 동기화 사본을 사용합니다." };
+    if (onlyIfStale && age >= 0 && age < ORDER_SYNC_INTERVAL)
+      return { busy: false, cached: true, message: "최근 동기화 사본을 사용합니다." };
     const apiKey = process.env["IMWEB_API_KEY"]?.trim(),
       secret = process.env["IMWEB_API_SECRET"]?.trim();
     if (!apiKey || !secret) throw new Error("아임웹 인증값이 설정되지 않았습니다.");
@@ -563,7 +564,7 @@ export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean) 
         p_season: seasonId,
         p_orders: pending as unknown as Json,
         p_links: automatic as unknown as Json,
-        p_time: now,
+        p_time: new Date().toISOString(),
       }),
       "주문 사본 저장 실패. 기존 사본은 유지됩니다.",
     );

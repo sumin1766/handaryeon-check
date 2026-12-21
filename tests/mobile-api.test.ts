@@ -474,3 +474,16 @@ test("모의 발송은 안내별 템플릿을 사용하고 변경된 미리보�
       else process.env[key] = value;
   }
 });
+
+test("홈페이지 신청 동기화는 활성 시즌의 담당자만 실행하고 최신 사본은 재사용", async () => {
+  const input = { seasonId, onlyIfStale: true };
+  tables.imweb_sync_state = [{season_id:seasonId, synced_at:new Date().toISOString()}];
+  await call("homepage-orders", "PATCH", input, "user", 403);
+  await call("homepage-orders", "PATCH", {...input,seasonId:old}, "staff", 409);
+  await call("homepage-orders", "PATCH", {seasonId}, "admin", 400);
+  for (const role of ["staff", "admin"]) {
+    const result = await call("homepage-orders", "PATCH", input, role);
+    expect(result.busy).toBe(false);
+    expect(result.message).toContain("최근");
+  }
+});
