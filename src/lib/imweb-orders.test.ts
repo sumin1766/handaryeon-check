@@ -5,7 +5,7 @@ import {
   readImwebWithRetry,
   imwebNeedsDetail,
   imwebRosterEnabled,
-  nextImwebOffset,
+  collectOrderWindow,
 } from "./imweb-orders.server";
 import {
   matchOrder,
@@ -173,11 +173,20 @@ describe("납부 판정", () => {
     ));
 });
 describe("동기화·발송 제한", () => {
-  it("100건을 넘어 마지막 페이지까지 조회", () => {
-    assert.equal(nextImwebOffset(0, 100, 255), 100);
-    assert.equal(nextImwebOffset(100, 100, 255), 200);
-    assert.equal(nextImwebOffset(200, 55, 255), null);
-    assert.throws(() => nextImwebOffset(100, 0, 255));
+  it("100건 잘림과 전체 수 응답 모두 이전 주문을 빠짐없이 조회", async () => {
+    for (const count of [99,100,101,160,255]) for(const capped of [true,false]) {
+      const rows=Array.from({length:count},(_,i)=>({order_no:String(count-i),time:count-i}));
+      const found=await collectOrderWindow(1,count,async(from,to)=>{
+        const matches=rows.filter(r=>r.time>=from&&r.time<=to);
+        return {page:matches.slice(0,100),total:capped?Math.min(100,matches.length):matches.length};
+      });
+      assert.deepEqual(new Set(found.map(r=>r.order_no)),new Set(rows.map(r=>r.order_no)));
+    }
+  });
+  it("잘린 페이지와 누락된 하위 구간은 성공 처리하지 않음",async()=>{
+    const page=Array.from({length:100},(_,i)=>({order_no:String(i)}));
+    await assert.rejects(collectOrderWindow(1,1,async()=>({page,total:100})));
+    await assert.rejects(collectOrderWindow(1,2,async(a,b)=>a===b?{page:[],total:0}:{page,total:100}));
   });
   it("저장된 CANCEL은 상태·금액이 달라도 품목 재조회 제외", () => {
     assert.equal(imwebNeedsDetail({ ...order, status: "CANCEL" }, "STANDBY", 60000), false);

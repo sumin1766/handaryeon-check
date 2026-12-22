@@ -432,13 +432,17 @@ test("모의 발송은 안내별 템플릿을 사용하고 변경된 미리보�
     SOLAPI_PF_ID: "test",
     SOLAPI_TEMPLATE_ID_ROSTER: "roster",
     SOLAPI_TEMPLATE_ID_FEE: "fee",
+    IMWEB_API_KEY:"test", IMWEB_API_SECRET:"test",
     SOLAPI_ROSTER_ENABLED: "on",
     SOLAPI_FEE_ENABLED: "on",
   };
   const saved = new Map(Object.keys(settings).map((k) => [k, process.env[k]]));
   const previous = globalThis.fetch;
   const calls: string[] = [];
+  let liveStatus = "PAY_WAIT";
   globalThis.fetch = (async (_url: unknown, init: RequestInit) => {
+    if(_url instanceof URL && _url.pathname.endsWith("/auth"))return Response.json({code:200,access_token:"mock"});
+    if(_url instanceof URL && _url.pathname.endsWith("/prod-orders"))return Response.json({code:200,data:[{status:liveStatus,items:[{prod_no:15}]}]});
     calls.push(JSON.parse(String(init.body)).messages[0].kakaoOptions.templateId);
     return Response.json({ messageList: [{ statusCode: "2000", messageId: "fake" }] });
   }) as typeof fetch;
@@ -475,6 +479,13 @@ test("모의 발송은 안내별 템플릿을 사용하고 변경된 미리보�
       order.status = "CANCEL";
       await call("homepage-orders", "PUT", { ...input, version }, "admin", 409);
       order.status = "PAY_WAIT";
+      if(kind==="fee"){
+        liveStatus="STANDBY";
+        await call("homepage-orders","PUT",{...input,version},"admin",409);
+        expect(calls).toEqual(["roster"]);
+        expect(tables.imweb_fee_attempts).toHaveLength(0);
+        liveStatus="PAY_WAIT";
+      }
       expect(await call("homepage-orders", "PUT", { ...input, version }, "admin")).toEqual({
         sent: 1,
         failed: 0,

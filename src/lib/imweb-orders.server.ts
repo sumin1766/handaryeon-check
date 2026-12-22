@@ -57,14 +57,8 @@ export const imwebRosterEnabled = (value: string | undefined) => value === "on";
 export const imwebFeeEnabled = (value: string | undefined) => value === "on";
 export function imwebNeedsDetail(existing: ImwebOrder | undefined, status: string, total: number) {
   return existing?.status !== "CANCEL" &&
-    (!existing || !status || status !== existing.status || total !== existing.total_price);
+    (!existing || existing.status === "PAY_WAIT" || !status || status !== existing.status || total !== existing.total_price);
 }
-export function nextImwebOffset(offset: number, count: number, total: number): number | null {
-  if (!Number.isSafeInteger(total) || total < 0 || (count === 0 && offset < total))
-    throw new Error("주문 페이지 확인 실패. 기존 사본은 유지됩니다.");
-  return offset + count >= total ? null : offset + count;
-}
-
 async function readAutoPaymentIds(db: DB, seasonId: string) {
   const ids: string[] = [];
   for (let offset = 0; ; offset += 1000) {
@@ -413,6 +407,37 @@ function productGroups(body: Obj) {
   return (Array.isArray(data) ? data : Object.values(obj(data))).map(obj);
 }
 
+async function imwebToken() {
+    const apiKey = process.env["IMWEB_API_KEY"]?.trim(),
+      secret = process.env["IMWEB_API_SECRET"]?.trim();
+    if (!apiKey || !secret) throw new Error("아임웹 인증값이 설정되지 않았습니다.");
+    const auth = await requestImweb("auth", "", { key: apiKey, secret });
+    const token = str(auth["access_token"]);
+    if (!token) throw new Error("아임웹 인증에 실패했습니다.");
+    return token;
+}
+
+// The provider can report the current page size as data_count. Split full
+// windows by order time instead of assuming that 100 means end of list.
+export async function collectOrderWindow(
+  from: number, to: number,
+  read: (from: number, to: number) => Promise<{page: Obj[]; total: number}>,
+): Promise<Obj[]> {
+  const {page, total} = await read(from, to);
+  if (!Number.isSafeInteger(total) || total < page.length || (total > 0 && !page.length))
+    throw new Error("아임웹 주문 건수 확인 실패. 기존 사본을 유지합니다.");
+  if (page.length < 100 && page.length === total) return page;
+  if (from >= to) throw new Error("같은 시각의 주문이 조회 한도를 초과했습니다.");
+  const mid = Math.floor((from + to) / 2);
+  const left = await collectOrderWindow(from, mid, read);
+  const right = await collectOrderWindow(mid + 1, to, read);
+  const rows = [...left, ...right];
+  const ids = new Set(rows.map(r => str(r["order_no"])));
+  if (ids.size < total || page.some(r => !ids.has(str(r["order_no"]))))
+    throw new Error("아임웹 주문이 조회 중 변경되거나 누락됐습니다. 다시 동기화해 주세요.");
+  return rows;
+}
+
 export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean, scheduled?: "recent"|"status"|"full") {
   const deadline = Date.now() + 125_000; // leave headroom before the 3-minute sync lock expires
   const owner = crypto.randomUUID(),
@@ -430,12 +455,7 @@ export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean, 
     const age = state?.synced_at ? Date.now() - Date.parse(state.synced_at) : NaN;
     if (onlyIfStale && age >= 0 && age < (scheduled? 15_000:ORDER_SYNC_INTERVAL))
       return { busy: false, cached: true, message: "최근 동기화 사본을 사용합니다." };
-    const apiKey = process.env["IMWEB_API_KEY"]?.trim(),
-      secret = process.env["IMWEB_API_SECRET"]?.trim();
-    if (!apiKey || !secret) throw new Error("아임웹 인증값이 설정되지 않았습니다.");
-    const auth = await requestImweb("auth", "", { key: apiKey, secret });
-    const token = str(auth["access_token"]);
-    if (!token) throw new Error("아임웹 인증에 실패했습니다.");
+    const token = await imwebToken();
     const rawOrders: Obj[] = [];
     const seen = new Set<string>();
     let nextPageAt = 0;
@@ -447,29 +467,24 @@ export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean, 
     const start=recent?Math.max(IMWEB_ORDER_START_SEC,nowSec-86400):IMWEB_ORDER_START_SEC;
     for (let from = start; from <= nowSec; from += IMWEB_ORDER_WINDOW_SEC) {
       const to = Math.min(from + IMWEB_ORDER_WINDOW_SEC - 1, nowSec);
-      for (let offset: number | null = 0; offset !== null; ) {
+      const orders = await collectOrderWindow(from, to, async (begin, end) => {
         checkDeadline();
-        // Space list requests, without delaying the first or adding network time twice.
         if (nextPageAt > Date.now()) await sleep(nextPageAt - Date.now());
         nextPageAt = Date.now() + 1050;
         const body = await requestImweb("shop/orders", token, {
-          offset: String(offset),
-          limit: "100",
-          order_date_from: String(from),
-          order_date_to: String(to),
+          offset: "0", limit: "100",
+          order_date_from: String(begin), order_date_to: String(end),
         });
-        const data = obj(body["data"]),
-          pagination = obj(data["pagenation"] ?? data["pagination"]);
+        const data = obj(body["data"]), pagination = obj(data["pagenation"] ?? data["pagination"]);
         if (!Array.isArray(data["list"]) || !/^\d+$/.test(str(pagination["data_count"])))
           throw new Error("주문 페이지 확인 실패. 기존 사본은 유지됩니다.");
-        const page = data["list"].map(obj);
-        for (const entry of page) {
-          const id = str(entry["order_no"]);
-          if (!id || seen.has(id)) throw new Error("주문 목록이 변경되었거나 중복되었습니다. 기존 사본을 유지합니다. 다시 동기화해 주세요.");
-          seen.add(id);
-          rawOrders.push(entry);
-        }
-        offset = nextImwebOffset(offset, page.length, Number(pagination["data_count"]));
+        return {page: data["list"].map(obj), total: Number(pagination["data_count"])};
+      });
+      for (const entry of orders) {
+        const id = str(entry["order_no"]);
+        if (!id || seen.has(id)) throw new Error("주문번호가 없거나 중복되었습니다. 기존 사본은 유지됩니다.");
+        seen.add(id);
+        rawOrders.push(entry);
       }
     }
     const [old, regs] = await Promise.all([
@@ -479,7 +494,8 @@ export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean, 
     const saved = new Map(old.map((o) => [o.order_no, o])),
       pending: ImwebOrder[] = [];
     const now = new Date().toISOString();
-    if (!recent && !rawOrders.length && old.length) throw new Error("빈 주문 목록이 반환되어 기존 내역을 유지합니다.");
+    if (!recent && old.some(o => !seen.has(o.order_no)))
+      throw new Error("기존 주문 일부가 조회되지 않았습니다. 동기화를 중단하고 이전 내역을 유지합니다.");
     // Group by the provider's outer order number, never by response position.
     const grouped=new Map<string,Obj[]>();
     const ids=rawOrders.filter(raw=>{
@@ -983,6 +999,21 @@ export async function sendFeeNotices(
     const preview = await feePreview(db, seasonId, includeSent, orderNos);
     if (!preview.templateReady) throw new Error("템플릿 승인 대기");
     if (preview.version !== version) throw new Error("대상이 변경되었습니다. 다시 확인해 주세요.");
+    // Check the provider again before recording or sending any fee request.
+    // A recent global sync does not prove that an individual order is still unpaid.
+    if (preview.targets.length) {
+      const token = await imwebToken();
+      const start = Date.now();
+      for (const [index, order] of preview.targets.entries()) {
+        if (Date.now() - start > 60000) throw new Error("발송 전 입금 확인 시간이 초과됐습니다. 대상을 나눠 주세요.");
+        if (index) await sleep(260);
+        const groups = productGroups(await requestImweb(
+          `shop/orders/${encodeURIComponent(order.order_no)}/prod-orders`, token,
+        ));
+        if (!groups.length || groups.some(g => g["status"] !== "PAY_WAIT" || !array(g["items"]).length))
+          throw new Error("입금대기가 아닌 주문이 있거나 상태를 확인하지 못했습니다. 발송을 중단했습니다. 동기화 후 다시 확인해 주세요.");
+      }
+    }
     const config = { ...cfg, templateId, fallbackSms: false };
     let sent = 0,
       failed = 0;

@@ -97,3 +97,10 @@ test("a partial import never starts financial or cancellation processing",async(
  const f=fixture("normal");f.tables.imweb_sync_state=[{synced_at:"2026-12-20T09:00:00Z"}];
  expect((await f.run("recent")).message).toBe("변경분 확인 완료");
 });
+test("a missing historical order blocks writes even on a nonempty status sync",async()=>{
+ const f=fixture("normal");
+ f.tables.imweb_orders=[{order_no:"older",status:"PAY_WAIT"}];
+ await expect(f.run("status")).rejects.toThrow("기존 주문 일부");
+ expect(f.log).not.toContain("commit_imweb_sync_with_region");
+ expect(f.log.at(-1)).toBe("release_imweb_operation");
+});
