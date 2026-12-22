@@ -6,6 +6,10 @@ import { activeSeason, adminDb, readAll, readPeopleOfChurches, roleOf } from "@/
 
 const Cells = z.object({ maleStudent: z.number(), femaleStudent: z.number(), maleAdult: z.number(), femaleAdult: z.number() });
 const Dashboard = z.object({
+  homepage: z.object({
+    people:z.number(),churches:z.number(),lodging:z.number(),lodgingChurches:z.number(),
+    nonLodging:z.number(),nonLodgingChurches:z.number(),external:z.number(),segye:z.number(),unclassified:z.number(),
+  }).nullable().optional(),
   churchCount: z.number(),
   peopleTotal: z.number(),
   lodgingTotal: z.number(),
@@ -32,7 +36,7 @@ export const Route = createFileRoute("/api/public/mobile-dashboard")({
         name: "getDashboard",
         output: Dashboard,
         handler: async ({ userId }) => {
-          roleOf(userId);
+          const role=roleOf(userId);
           const db = await adminDb();
           const season = await activeSeason(db);
           const lodging = emptyCells();
@@ -44,6 +48,8 @@ export const Route = createFileRoute("/api/public/mobile-dashboard")({
           };
           if (!season) return empty;
           // 웹 대시보드와 같은 기준: 활성 시즌 교회와 그 교회의 운영 명단.
+          const homepage = role==="user" ? undefined : import("@/lib/imweb-orders.server")
+            .then(({readHomepageStats})=>readHomepageStats(db,season.id)).catch(()=>null);
           const churches = await readAll<{ id: string; is_checked_in: boolean; actual_count: number | null }>((from, to) =>
             db.from("churches").select("id, is_checked_in, actual_count").eq("season_id", season.id).order("id").range(from, to),
           );
@@ -62,6 +68,7 @@ export const Route = createFileRoute("/api/public/mobile-dashboard")({
           const live = regs.filter((r) => r.status !== "homepage_cancelled");
           const lodgingTotal = people.filter((p) => p.lodging).length;
           return {
+            homepage:await homepage,
             churchCount: churches.length,
             peopleTotal: people.length,
             lodgingTotal,

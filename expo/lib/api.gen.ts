@@ -218,6 +218,17 @@ export function getConfirmCandidates(input: GetConfirmCandidatesInput): Promise<
 }
 
 export interface GetDashboardOutput {
+  homepage?: {
+    people: number;
+    churches: number;
+    lodging: number;
+    lodgingChurches: number;
+    nonLodging: number;
+    nonLodgingChurches: number;
+    external: number;
+    segye: number;
+    unclassified: number;
+  } | null;
   churchCount: number;
   peopleTotal: number;
   lodgingTotal: number;

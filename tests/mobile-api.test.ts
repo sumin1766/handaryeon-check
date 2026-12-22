@@ -580,3 +580,15 @@ test("스태프 수동 연결·해제와 전체관리자 수신처 변경·복�
   expect(tables.imweb_send_contacts).toEqual([]);
   expect(tables.imweb_orders).toEqual([original]);
 });
+
+test("홈페이지 현황은 스태프와 관리자에게 현재 시즌의 집계만 제공", async () => {
+  const row = { season_id: seasonId, church_name: "가교회", order_no: "101", quantity: 3, prod_no: [15], status: "PAY_WAIT" };
+  tables.imweb_orders = [row, { ...row, season_id: old }];
+  expect((await call("dashboard")).homepage).toBeUndefined();
+  for (const role of ["staff", "admin"]) {
+    expect((await call("dashboard", "GET", undefined, role)).homepage).toEqual({
+      people: 3, churches: 1, lodging: 3, lodgingChurches: 1, nonLodging: 0,
+      nonLodgingChurches: 0, external: 3, segye: 0, unclassified: 0,
+    });
+  }
+});

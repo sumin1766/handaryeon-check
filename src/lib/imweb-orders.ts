@@ -1,3 +1,4 @@
+import {splitCampOrder} from "./homepage-stats";
 export const ORDER_SYNC_INTERVAL = 60_000;
 export type ImwebOrder = {
   order_no: string;
@@ -173,7 +174,11 @@ export function orderGroupTotals(rows: ImwebOrder[], group: OrderGroupFilter) {
   const valid = (n: unknown) => typeof n === "number" && Number.isFinite(n);
   return {
     count: hit.length,
-    people: hit.reduce((n, o) => n + (valid(o.quantity) ? o.quantity : 0), 0),
+    people: hit.reduce((n,o)=>{
+      if(!valid(o.quantity))return n;
+      const split=splitCampOrder(o);
+      return n+(group==="lodging"?split?.lodging??0:group==="nonlodging"?split?.nonLodging??0:o.quantity);
+    },0),
     amount: hit.reduce((n, o) => n + (valid(o.total_price) ? o.total_price : 0), 0),
     missingPeople: hit.filter((o) => !valid(o.quantity)).length,
   };

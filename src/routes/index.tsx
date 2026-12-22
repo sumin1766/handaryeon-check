@@ -1,3 +1,7 @@
+import { useServerFn } from "@tanstack/react-start";
+import { getHomepageStats } from "@/lib/imweb-orders.functions";
+import { getSessionPassword } from "@/lib/session-password";
+import { useAuthRole } from "@/lib/use-auth-role";
 import { createFileRoute } from "@tanstack/react-router";
 import type * as React from "react";
 import { AppShell } from "@/components/app-shell";
@@ -40,6 +44,17 @@ const CAT_COLS = [
 
 function DashboardPage() {
   const { season, isLoading, isError } = useActiveSeason();
+  const role = useAuthRole();
+  const loadHomepage = useServerFn(getHomepageStats);
+  const showHomepage = !!season?.is_active && (role === "admin" || role === "staff");
+  const home = useQuery({
+    queryKey: ["dashboard", "homepage", season?.id, role],
+    enabled: showHomepage,
+    queryFn: () => loadHomepage({ data: { password: getSessionPassword() ?? "", seasonId: season!.id } }),
+    staleTime: 15000,
+    retry: 1,
+  });
+  const stats = home.data;
   const { data: order } = useDashboardOrder(season?.id);
   useRealtimeInvalidate(["churches", "people"], [["dashboard"]]);
   const dashboardKey = ["dashboard", season?.id] as const;
@@ -280,11 +295,48 @@ function DashboardPage() {
                 {season.name} 현황
               </p>
             </div>
-            <Button variant="outline" onClick={() => refetch()} disabled={isFetching}>
-              <RefreshCw className={`h-4 w-4 mr-1 ${isFetching ? "animate-spin" : ""}`} />
+            <Button variant="outline" onClick={() => { void refetch(); if (showHomepage) void home.refetch(); }} disabled={isFetching || home.isFetching}>
+              <RefreshCw className={`h-4 w-4 mr-1 ${isFetching || home.isFetching ? "animate-spin" : ""}`} />
               새로고침
             </Button>
           </header>
+          {showHomepage && (
+            <section className="space-y-3">
+              <h2 className="lumina-section-title font-bold">홈페이지 접수 현황</h2>
+              {stats && (
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
+                  {([
+                    ["전체 접수", stats.people, stats.churches],
+                    ["숙박 인원", stats.lodging, stats.lodgingChurches],
+                    ["비숙박 인원", stats.nonLodging, stats.nonLodgingChurches],
+                  ] as const).map(([label, people, churches], i) => (
+                    <div key={label} className="lumina-glass rounded-2xl p-3 sm:p-5 space-y-1">
+                      <p className="lumina-muted text-sm sm:text-base">{label}</p>
+                      {i > 0 && stats.unclassified > 0 ? <p>집계 중</p> : <>
+                        <p className={i ? "font-bold text-3xl sm:text-4xl" : "text-primary font-bold text-3xl sm:text-4xl"}>
+                          {num(people)}<span className="ml-1 text-base">명</span>
+                        </p>
+                        <p className="lumina-muted text-sm sm:text-base">{num(churches)}개 교회</p>
+                      </>}
+                    </div>
+                  ))}
+                  <div className="lumina-glass rounded-2xl p-3 sm:p-5 flex flex-col justify-center gap-2">
+                    {[stats.external, stats.segye].map((value, i) => (
+                      <div key={i} className="flex flex-wrap items-center justify-between text-xs sm:text-base gap-1">
+                        {i ? "세계로" : "세계로 제외"}
+                        <strong className={i ? "text-lg sm:text-2xl text-[#59850e] dark:text-[#bef264]" : "text-lg sm:text-2xl text-primary"}>
+                          {num(value)}<span className="ml-1 text-sm">명</span>
+                        </strong>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <p className="lumina-muted text-sm" role="status">
+                {home.isError ? "홈페이지 접수 현황을 갱신하지 못했습니다. 새로고침해 주세요." : stats ? "취소 제외 · 같은 교회는 전체에서 한 번, 숙박 유형별로 각각 집계" : "집계 중…"}
+              </p>
+            </section>
+          )}
           {activeOrder.map((k) => sections[k])}
           <RegionChurchMap />
         </div>

@@ -65,6 +65,43 @@ function StatusRow({ label, count, tone, filter }: { filter: "submitted" | "need
   );
 }
 
+function Homepage({ stats }: { stats: NonNullable<GetDashboardOutput["homepage"]> }) {
+  const card = (label: string, people: number, churches: number, total = false) => (
+    <View className="flex-1 rounded-card bg-card p-3 gap-1">
+      <Text className="text-[14px] text-muted-foreground">{label}</Text>
+      {!total && stats.unclassified ? <Text>집계 중</Text> : (
+        <>
+          <Text numberOfLines={1} adjustsFontSizeToFit className={total ? "text-[26px] font-bold text-primary" : "text-[26px] font-bold text-foreground"}>
+            {people.toLocaleString("ko-KR")}<Text className="text-[15px]" style={{color: total ? "#563c98" : "#201d29"}}> 명</Text>
+          </Text>
+          <Text className="text-[14px] text-muted-foreground">{churches}개 교회</Text>
+        </>
+      )}
+    </View>
+  );
+  return (
+    <View className="gap-item pb-group">
+      <SectionTitle>홈페이지 접수 현황</SectionTitle>
+      <View className="flex-row gap-item">
+        {card("전체 접수", stats.people, stats.churches, true)}
+        {card("숙박 인원", stats.lodging, stats.lodgingChurches)}
+      </View>
+      <View className="flex-row gap-item">
+        {card("비숙박 인원", stats.nonLodging, stats.nonLodgingChurches)}
+        <View className="flex-1 justify-center rounded-card bg-card p-3 gap-2">
+          {[stats.external, stats.segye].map((value, i) => (
+            <View key={i} className="flex-row items-center gap-1">
+              <Text numberOfLines={1} adjustsFontSizeToFit className="text-[13px] text-foreground">{i ? "세계로" : "세계로 제외"}</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit className="flex-1 text-right text-[19px] font-bold" style={{color: i ? "#59850e" : "#563c98"}}>{value.toLocaleString("ko-KR")}명</Text>
+            </View>
+          ))}
+        </View>
+      </View>
+      <Text className="text-[12px] text-muted-foreground">취소 제외 · 같은 교회는 전체에서 한 번, 숙박 유형별로 각각 집계</Text>
+    </View>
+  );
+}
+
 export default function DashboardScreen() {
   const insets = useTabInsets();
   const colors = useThemeColors();
@@ -89,6 +126,8 @@ export default function DashboardScreen() {
           {!session?.season ? <Notice>활성 시즌이 없습니다. 웹 설정에서 시즌을 활성화하면 현황이 표시됩니다.</Notice> : null}
           {failed && data ? <Notice>새로고침에 실패해 이전 현황을 표시합니다. 아래로 당겨 다시 시도하세요.</Notice> : null}
           {failed && !data ? <LoadFailed what="현황" onRetry={() => void reload()} /> : null}
+
+          {data?.homepage ? <Homepage stats={data.homepage} /> : data?.homepage === null ? <Notice>홈페이지 접수 현황을 불러오지 못했습니다. 아래로 당겨 다시 시도하세요.</Notice> : null}
 
           {/* 도착 현황: 현장에서 가장 자주 확인하는 한 가지 */}
           <View className="gap-item pb-group pt-stack">

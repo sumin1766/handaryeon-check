@@ -1,3 +1,4 @@
+import {campProducts,homepageStats,splitCampOrder} from "./homepage-stats";
 import { setResponseStatus } from "@tanstack/react-start/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/integrations/supabase/types";
@@ -57,7 +58,7 @@ export const imwebRosterEnabled = (value: string | undefined) => value === "on";
 export const imwebFeeEnabled = (value: string | undefined) => value === "on";
 export function imwebNeedsDetail(existing: ImwebOrder | undefined, status: string, total: number) {
   return existing?.status !== "CANCEL" &&
-    (!existing || existing.status === "PAY_WAIT" || !status || status !== existing.status || total !== existing.total_price);
+    (!existing || !splitCampOrder(existing) || existing.status === "PAY_WAIT" || !status || status !== existing.status || total !== existing.total_price);
 }
 async function readAutoPaymentIds(db: DB, seasonId: string) {
   const ids: string[] = [];
@@ -99,6 +100,12 @@ export async function authorizeImweb(password: string | undefined, adminOnly = f
   );
   if (!season) throw new Error("활성 시즌이 없습니다.");
   return { db, seasonId: season.id };
+}
+export async function readHomepageStats(db:DB,seasonId:string){
+  const {readAll}=await import("./mobile-api.server");
+  const rows=await readAll<Pick<ImwebOrder,"order_no"|"church_name"|"quantity"|"prod_no"|"status">>((from,to)=>
+    db.from("imweb_orders").select("order_no,church_name,quantity,prod_no,status").eq("season_id",seasonId).order("order_no").range(from,to));
+  return homepageStats(rows);
 }
 async function readOrders(db: DB, seasonId: string): Promise<ImwebOrder[]> {
   const rows: ImwebOrder[] = [];
@@ -573,7 +580,7 @@ export async function syncImweb(db: DB, seasonId: string, onlyIfStale: boolean, 
           pay_type: str(payment["pay_type"]),
           payment_time: timestamp(payment["payment_time"]),
           total_price: total,
-          prod_no: [...new Set(items.map((i) => num(i["prod_no"])))],
+          prod_no: campProducts(items.map(i=>({code:num(i["prod_no"]),count:num(obj(i["payment"])["count"])}))),
           quantity: items.reduce((n, i) => n + num(obj(i["payment"])["count"]), 0),
           church_name: formValue(raw, "교회이름"),
           denomination: formValue(raw, "교단") || formValue(raw, "교단명"),

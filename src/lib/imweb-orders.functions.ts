@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import {
   authorizeImweb,
+  readHomepageStats,
   imwebDashboard,
   syncImweb,
   linkImwebOrder,
@@ -109,4 +110,12 @@ export const sendImwebFeeNotices = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { db, seasonId } = await authorizeImweb(data.password, true);
     return sendFeeNotices(db, seasonId, data.includeSent, data.version, data.orderNos);
+  });
+
+export const getHomepageStats = createServerFn({method:"POST"})
+  .inputValidator((v:unknown)=>auth.extend({seasonId:z.string().uuid()}).strict().parse(v))
+  .handler(async ({data})=>{
+    const {db,seasonId}=await authorizeImweb(data.password);
+    if(seasonId!==data.seasonId)throw new Error("시즌이 변경되었습니다.");
+    return readHomepageStats(db,seasonId);
   });
