@@ -1298,6 +1298,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      consume_camp_tick: { Args: { p_ticket: string }; Returns: Json }
       finish_pre_registration_notification: {
         Args: {
           p_automatic: boolean
