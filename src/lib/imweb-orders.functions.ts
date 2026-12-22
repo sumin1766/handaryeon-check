@@ -11,6 +11,8 @@ import {
   saveSendContacts,
   feePreview,
   sendFeeNotices,
+  feePaidPreview,
+  sendFeePaidNotices,
 } from "./imweb-orders.server";
 const auth = z.object({ password: z.string().default("") });
 const rosterInput = auth.extend({
@@ -110,6 +112,37 @@ export const sendImwebFeeNotices = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { db, seasonId } = await authorizeImweb(data.password, true);
     return sendFeeNotices(db, seasonId, data.includeSent, data.version, data.orderNos);
+  });
+const feePaidInput = auth.extend({
+  includeSent: z.boolean(),
+  orderNos: z.array(z.string().min(1).max(80)).min(1).max(5000),
+});
+export const previewFeePaidNotices = createServerFn({ method: "POST" })
+  .inputValidator((v: unknown) => feePaidInput.strict().parse(v))
+  .handler(async ({ data }) => {
+    const { db, seasonId } = await authorizeImweb(data.password, true);
+    const p = await feePaidPreview(db, seasonId, data.includeSent, data.orderNos);
+    return {
+      recipients: p.recipients,
+      excludedRows: p.excludedRows,
+      resendCount: p.resendCount,
+      version: p.version,
+      count: p.count,
+      orderCount: p.count,
+      invalid: [] as { order_no: string; church_name: string; reason: string }[],
+      templateReady: p.templateReady,
+    };
+  });
+export const sendImwebFeePaidNotices = createServerFn({ method: "POST" })
+  .inputValidator((v: unknown) =>
+    feePaidInput
+      .extend({ version: z.string().regex(/^[a-f0-9]{64}$/) })
+      .strict()
+      .parse(v),
+  )
+  .handler(async ({ data }) => {
+    const { db, seasonId } = await authorizeImweb(data.password, true);
+    return sendFeePaidNotices(db, seasonId, data.includeSent, data.version, data.orderNos);
   });
 
 export const getHomepageStats = createServerFn({method:"POST"})

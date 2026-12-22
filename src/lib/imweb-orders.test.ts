@@ -11,6 +11,7 @@ import {
   matchOrder,
   feeTargets,
   feeVariables,
+  feePaidTargets,
   orderLinkCandidates,
   sortOrderExportRows,
   rosterPreviewLists,
@@ -508,4 +509,32 @@ it("failed credentials and long Retry-After do not trigger repeated requests", a
     }, async () => assert.fail());
     assert.equal(calls, 1);
   }
+});
+describe("입금확인(회비 납부 완료 안내) 대상", () => {
+  const po = (p: Partial<OrderView>): OrderView => ({
+    order_no: "1", season_id: "s", order_time: "2026-11-01T00:00:00Z", status: "STANDBY", pay_type: "cash",
+    payment_time: "2026-11-02T00:00:00Z", total_price: 100000, prod_no: [15], quantity: 5, church_name: "가교회",
+    denomination: "", manager_name: "홍길동", manager_phone: "01012345678", synced_at: "", registration_id: null,
+    match_status: "missing", candidates: [], notice: null, ...p });
+  it("납부 확인된 주문만 대상(카드·삼성페이 결제 완료, 무통장 입금 확인)", () => {
+    const r = feePaidTargets([po({}), po({ order_no: "2", pay_type: "card" }), po({ order_no: "3", pay_type: "samsungpay" }),
+      po({ order_no: "4" })], false, {}, ["1", "2", "3"]);
+    assert.deepEqual(r.targets.map((o) => o.order_no), ["1", "2", "3"]);
+    assert.equal(r.excludedRows.length, 0);
+  });
+  it("취소·입금대기·주문 정보 없음·번호 오류 제외", () => {
+    const r = feePaidTargets([po({ order_no: "1", status: "CANCEL" }), po({ order_no: "2", status: "PAY_WAIT" }),
+      po({ order_no: "3", quantity: 0 }), po({ order_no: "4", manager_phone: "0212345678" }), po({ order_no: "5" })],
+      false, {}, ["1", "2", "3", "4", "5", "9"]);
+    assert.deepEqual(r.targets.map((o) => o.order_no), ["5"]);
+    assert.deepEqual(r.excludedRows.map((o) => o.reason), ["cancelled", "unpaid", "noinfo", "invalid", "missing"]);
+  });
+  it("같은 주문은 한 번만, 포함 체크 시에만 재발송", () => {
+    const rows = [po({}), po({}), po({ order_no: "2" })], sent = { "1": "2026-12-16T00:00:00Z" };
+    assert.deepEqual(feePaidTargets(rows, false, {}, ["1", "1", "2"]).targets.map((o) => o.order_no), ["1", "2"]);
+    const r = feePaidTargets(rows, false, sent, ["1", "2"]);
+    assert.deepEqual(r.targets.map((o) => o.order_no), ["2"]);
+    assert.equal(r.excludedRows[0]?.reason, "sent");
+    assert.equal(feePaidTargets(rows, true, sent, ["1", "2"]).resendCount, 1);
+  });
 });
