@@ -13,31 +13,32 @@ import { useState } from "react";
 import { FlatList, Pressable, RefreshControl, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-type Palette = { foreground: string; background: string };
+type Palette = { foreground: string; background: string; border: string };
+// Keep these category colors aligned with the web history filters and badges.
 const typePalettes: Record<HistoryType, { light: Palette; dark: Palette }> = {
   all: {
-    light: { foreground: "#374151", background: "#f3f4f6" },
-    dark: { foreground: "#e5e7eb", background: "#272c36" },
+    light: { foreground: "#374151", background: "#F3F4F6", border: "#D1D5DB" },
+    dark: { foreground: "#E5E7EB", background: "#272C36", border: "#64748B" },
   },
   registration_confirmed: {
-    light: { foreground: "#1d4ed8", background: "#dbeafe" },
-    dark: { foreground: "#bfdbfe", background: "#1e3a60" },
+    light: { foreground: "#24466D", background: "#DDEBF7", border: "#9FBED8" },
+    dark: { foreground: "#D8E8FA", background: "#2B3D50", border: "#607E9B" },
   },
   roster_reminder: {
-    light: { foreground: "#6d28d9", background: "#ede9fe" },
-    dark: { foreground: "#ddd6fe", background: "#3b2462" },
+    light: { foreground: "#503875", background: "#ECE2F5", border: "#BDA8D4" },
+    dark: { foreground: "#EEE2FB", background: "#3D334C", border: "#8B76A5" },
   },
   checkin_notice: {
-    light: { foreground: "#9f1239", background: "#ffe4e6" },
-    dark: { foreground: "#fecdd3", background: "#4c0519" },
+    light: { foreground: "#76384D", background: "#F7DEE5", border: "#D8A3B2" },
+    dark: { foreground: "#F8E0E8", background: "#4E333E", border: "#A47487" },
   },
   fee_reminder: {
-    light: { foreground: "#92400e", background: "#fef3c7" },
-    dark: { foreground: "#fde68a", background: "#513417" },
+    light: { foreground: "#654619", background: "#F6E9CB", border: "#CCB77A" },
+    dark: { foreground: "#F6E7C9", background: "#473D2C", border: "#A58D5C" },
   },
   fee_paid: {
-    light: { foreground: "#166534", background: "#dcfce7" },
-    dark: { foreground: "#bbf7d0", background: "#194731" },
+    light: { foreground: "#2D563F", background: "#DBEFE1", border: "#99BFA8" },
+    dark: { foreground: "#D8EFE1", background: "#2A4136", border: "#648B75" },
   },
 };
 
@@ -52,7 +53,7 @@ function TypeFilter({ value, onChange }: {
       <View className="flex-row flex-wrap gap-1.5">
         {HISTORY_TYPES.map((option) => {
           const active = value === option.value;
-          const { foreground, background } = typePalettes[option.value][scheme];
+          const { foreground, background, border } = typePalettes[option.value][scheme];
           return (
             <Pressable
               key={option.value}
@@ -63,8 +64,8 @@ function TypeFilter({ value, onChange }: {
               style={{
                 flexBasis: "47%",
                 backgroundColor: background,
-                borderColor: active ? foreground : "transparent",
-                borderWidth: 2,
+                borderColor: active ? foreground : border,
+                borderWidth: active ? 2 : 1,
               }}
               className="min-h-[44px] grow items-center justify-center rounded-control px-1.5 py-1 active:opacity-80"
             >

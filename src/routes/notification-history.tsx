@@ -16,12 +16,13 @@ export const Route = createFileRoute("/notification-history")({
   component: NotificationHistoryPage,
 });
 const statusLabels = { accepted: "발송 접수", delivered: "수신 완료", failed: "실패", unknown: "상태 미확인" };
+// Keep these category colors aligned with the native history filters and badges.
 const typeTone = {
-  registration_confirmed: "bg-blue-100 text-blue-700 border-blue-300 dark:bg-blue-950 dark:text-blue-200 dark:border-blue-700",
-  roster_reminder: "bg-violet-100 text-violet-700 border-violet-300 dark:bg-violet-950 dark:text-violet-200 dark:border-violet-700",
-  checkin_notice: "bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950 dark:text-rose-200 dark:border-rose-700",
-  fee_reminder: "bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950 dark:text-amber-200 dark:border-amber-700",
-  fee_paid: "bg-green-100 text-green-800 border-green-300 dark:bg-green-950 dark:text-green-200 dark:border-green-700",
+  registration_confirmed: "bg-[#DDEBF7] text-[#24466D] border-[#9FBED8] dark:bg-[#2B3D50] dark:text-[#D8E8FA] dark:border-[#607E9B]",
+  roster_reminder: "bg-[#ECE2F5] text-[#503875] border-[#BDA8D4] dark:bg-[#3D334C] dark:text-[#EEE2FB] dark:border-[#8B76A5]",
+  checkin_notice: "bg-[#F7DEE5] text-[#76384D] border-[#D8A3B2] dark:bg-[#4E333E] dark:text-[#F8E0E8] dark:border-[#A47487]",
+  fee_reminder: "bg-[#F6E9CB] text-[#654619] border-[#CCB77A] dark:bg-[#473D2C] dark:text-[#F6E7C9] dark:border-[#A58D5C]",
+  fee_paid: "bg-[#DBEFE1] text-[#2D563F] border-[#99BFA8] dark:bg-[#2A4136] dark:text-[#D8EFE1] dark:border-[#648B75]",
   all: "bg-muted text-foreground border-border",
 } satisfies Record<NoticeHistoryType | "all", string>;
 
