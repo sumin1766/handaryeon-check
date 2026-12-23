@@ -320,13 +320,17 @@ function DashboardPage() {
                     />
                   ))}
                   <KpiCard>
-                    <div className="flex h-full flex-col justify-center gap-2">
+                    <div className="grid h-full grid-cols-2 gap-2 sm:gap-3">
                       {[stats.external, stats.segye].map((value, i) => (
-                        <div key={i} className="flex items-baseline justify-between gap-1">
-                          <span className="lumina-muted text-xs sm:text-sm font-medium">{i ? "세계로" : "세계로 제외"}</span>
-                          <strong className={`whitespace-nowrap tabular-nums text-lg sm:text-2xl ${i ? "text-[#59850e] dark:text-[#bef264]" : "lumina-accent"}`}>
-                            {num(value)}<span className="ml-1 text-xs font-medium">명</span>
-                          </strong>
+                        <div key={i} className="min-w-0 [container-type:inline-size]">
+                          <div className="lumina-muted text-xs sm:text-sm font-medium">{i ? "세계로" : "세계로 제외"}</div>
+                          <div className="mt-2 sm:mt-3 flex items-baseline gap-0.5 whitespace-nowrap">
+                            <strong
+                              className={`leading-none tracking-tight tabular-nums ${i ? "text-[#59850e] dark:text-[#bef264]" : "lumina-accent"}`}
+                              style={{ fontSize: `clamp(15px, ${Math.min(47, 141 / String(num(value)).length)}cqi, 52px)` }}
+                            >{num(value)}</strong>
+                            <span className="lumina-muted text-xs font-medium">명</span>
+                          </div>
                         </div>
                       ))}
                     </div>
