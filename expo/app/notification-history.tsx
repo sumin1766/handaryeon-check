@@ -3,44 +3,73 @@ import { Badge, LoadFailed, Notice, SkeletonRows } from "@/components/app/parts"
 import { Button } from "@/components/ui/Button";
 import { Text } from "@/components/ui/Text";
 import {
-  HISTORY_SOURCES, HISTORY_TYPES, historyTime, listNotificationHistory,
-  type HistoryRecord, type HistorySource, type HistoryType,
+  HISTORY_TYPES, listNotificationHistory, type HistoryRecord, type HistoryType,
 } from "@/lib/notification-history";
 import { useReadySession } from "@/lib/session";
-import { useThemeColors } from "@/lib/theme";
+import { useAppColorScheme, useThemeColors } from "@/lib/theme";
 import { useApi } from "@/lib/use-api";
-import { cn } from "@/lib/utils";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { FlatList, Pressable, RefreshControl, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-function Filter<T extends string>({ title, options, value, onChange, columns }: {
-  title: string;
-  options: readonly { value: T; label: string }[];
-  value: T;
-  onChange: (value: T) => void;
-  columns: 2 | 4;
+type Palette = { foreground: string; background: string };
+const typePalettes: Record<HistoryType, { light: Palette; dark: Palette }> = {
+  all: {
+    light: { foreground: "#374151", background: "#f3f4f6" },
+    dark: { foreground: "#e5e7eb", background: "#272c36" },
+  },
+  registration_confirmed: {
+    light: { foreground: "#1d4ed8", background: "#dbeafe" },
+    dark: { foreground: "#bfdbfe", background: "#1e3a60" },
+  },
+  roster_reminder: {
+    light: { foreground: "#6d28d9", background: "#ede9fe" },
+    dark: { foreground: "#ddd6fe", background: "#3b2462" },
+  },
+  checkin_notice: {
+    light: { foreground: "#0f766e", background: "#ccfbf1" },
+    dark: { foreground: "#99f6e4", background: "#134e4a" },
+  },
+  fee_reminder: {
+    light: { foreground: "#92400e", background: "#fef3c7" },
+    dark: { foreground: "#fde68a", background: "#513417" },
+  },
+  fee_paid: {
+    light: { foreground: "#166534", background: "#dcfce7" },
+    dark: { foreground: "#bbf7d0", background: "#194731" },
+  },
+};
+
+function TypeFilter({ value, onChange }: {
+  value: HistoryType;
+  onChange: (value: HistoryType) => void;
 }) {
-  // Flex basis ensures long Korean labels wrap without clipping on small phones.
+  const scheme = useAppColorScheme();
   return (
     <View className="gap-2">
-      <Text className="text-[13px] font-semibold text-muted-foreground">{title}</Text>
+      <Text className="text-[13px] font-semibold text-muted-foreground">안내 유형</Text>
       <View className="flex-row flex-wrap gap-1.5">
-        {options.map((option) => {
+        {HISTORY_TYPES.map((option) => {
           const active = value === option.value;
+          const { foreground, background } = typePalettes[option.value][scheme];
           return (
             <Pressable
               key={option.value}
               accessibilityRole="button"
-              accessibilityLabel={`${title}: ${option.label}`}
+              accessibilityLabel={`안내 유형: ${option.label}`}
               accessibilityState={{ selected: active }}
               onPress={() => onChange(option.value)}
-              style={{ flexBasis: columns === 2 ? "47%" : "22%" }}
-              className={cn("min-h-[44px] grow items-center justify-center rounded-control px-1.5 py-1", active ? "bg-primary" : "bg-card active:bg-secondary")}
+              style={{
+                flexBasis: "47%",
+                backgroundColor: background,
+                borderColor: active ? foreground : "transparent",
+                borderWidth: 2,
+              }}
+              className="min-h-[44px] grow items-center justify-center rounded-control px-1.5 py-1 active:opacity-80"
             >
-              <Text className={cn("text-center text-[13px] font-semibold", active ? "text-primary-foreground" : "text-foreground")}>
-                {option.label}
+              <Text style={{ color: foreground }} className="text-center text-[13px] font-semibold">
+                {option.label}{active ? " ✓" : ""}
               </Text>
             </Pressable>
           );
@@ -50,32 +79,55 @@ function Filter<T extends string>({ title, options, value, onChange, columns }: 
   );
 }
 
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <View className="flex-row items-center gap-2">
+      <Text className="w-[76px] shrink-0 text-[13px] text-muted-foreground">{label}</Text>
+      <View className="flex-1 items-start">{children}</View>
+    </View>
+  );
+}
+
 function HistoryCard({ item }: { item: HistoryRecord }) {
-  const type = HISTORY_TYPES.find((entry) => entry.value === item.type)?.label ?? "유형 미기록";
-  const source = HISTORY_SOURCES.find((entry) => entry.value === item.source)?.label ?? "출처 미기록";
+  const scheme = useAppColorScheme();
+  const type = HISTORY_TYPES.find((entry) => entry.value === item.type);
+  const { foreground, background } = (typePalettes[item.type] ?? typePalettes.all)[scheme];
   const statuses = {
     accepted: ["발송 접수", "neutral"], delivered: ["수신 완료", "good"],
-    failed: ["실패", "warn"], unknown: ["상태 미확인", "neutral"],
+    failed: ["실패", "warn"], unknown: ["미확인", "neutral"],
   } as const;
   const [status, tone] = statuses[item.status] ?? statuses.unknown;
-  const tail = item.recipientMasked?.match(/\d{4}\s*$/)?.[0]?.trim();
+  const oldPhoneTail = item.recipientMasked?.match(/\d{4}\s*$/)?.[0]?.trim();
+  const recipient = item.recipientPhone?.trim() || (oldPhoneTail ? `끝자리 ${oldPhoneTail}` : "미확인");
   return (
-    <View className="gap-1.5 rounded-card bg-card px-inset py-3">
-      <View className="flex-row items-start gap-2">
-        <Text className="flex-1 text-[16px] font-semibold text-foreground">{item.churchName || "교회명 미기록"}</Text>
-        <Badge tone={tone}>{status}</Badge>
-      </View>
-      <Text className="text-[14px] text-foreground">{type}</Text>
-      <Text className="text-[12px] text-muted-foreground">
-        {`${historyTime(item.occurredAt)} · ${source}${tail ? ` · 수신 끝자리 ${tail}` : ""}`}
+    <View
+      style={{ borderStartColor: foreground, borderStartWidth: 3 }}
+      className="gap-2 rounded-card bg-card px-inset py-3"
+    >
+      <Text
+        style={{ color: foreground, backgroundColor: background }}
+        className="self-start rounded-full px-2.5 py-1 text-[12px] font-semibold"
+      >
+        {type?.label ?? "유형 미기록"}
       </Text>
+      <Field label="교회명">
+        <Text className="text-[15px] font-semibold text-foreground">{item.churchName?.trim() || "미확인"}</Text>
+      </Field>
+      <Field label="담당자명">
+        <Text className="text-[14px] text-foreground">{item.managerName?.trim() || "미확인"}</Text>
+      </Field>
+      <Field label="수신 번호">
+        <Text className="text-[14px] text-foreground">{recipient}</Text>
+      </Field>
+      <Field label="상태">
+        <Badge tone={tone}>{status}</Badge>
+      </Field>
     </View>
   );
 }
 
 function NotificationHistory({ seasonId }: { seasonId?: string }) {
   const [type, setType] = useState<HistoryType>("all");
-  const [source, setSource] = useState<HistorySource>("all");
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
   const cursor = cursors[cursors.length - 1];
   const insets = useSafeAreaInsets();
@@ -83,8 +135,8 @@ function NotificationHistory({ seasonId }: { seasonId?: string }) {
 
   return (
     <HistoryList
-      key={JSON.stringify([seasonId, type, source, cursor])}
-      input={{ seasonId, type, source, cursor }}
+      key={JSON.stringify([seasonId, type, cursor])}
+      input={{ seasonId, type, cursor }}
       paddingBottom={insets.bottom + 24}
       tint={colors.primary}
       pageIndex={cursors.length}
@@ -92,17 +144,10 @@ function NotificationHistory({ seasonId }: { seasonId?: string }) {
       goForward={(next) => setCursors((current) => current.at(-1) === cursor ? [...current, next] : current)}
       filters={(
         <View className="gap-item pb-3">
-          <Text className="text-[13px] text-muted-foreground">
-            홈페이지와 모바일 앱의 발송 기록입니다. 수신 완료와 발송 접수는 다릅니다.
-          </Text>
-          <Filter title="안내 유형" options={HISTORY_TYPES} value={type} onChange={(value) => {
+          <TypeFilter value={type} onChange={(value) => {
             setType(value);
             setCursors([undefined]);
-          }} columns={2} />
-          <Filter title="발송 출처" options={HISTORY_SOURCES} value={source} onChange={(value) => {
-            setSource(value);
-            setCursors([undefined]);
-          }} columns={4} />
+          }} />
         </View>
       )}
     />

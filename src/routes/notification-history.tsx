@@ -16,8 +16,15 @@ export const Route = createFileRoute("/notification-history")({
   component: NotificationHistoryPage,
 });
 const statusLabels = { accepted: "발송 접수", delivered: "수신 완료", failed: "실패", unknown: "상태 미확인" };
-const sourceLabels = { web: "웹", mobile: "앱", unknown: "미기록" };
-const sentTime = new Intl.DateTimeFormat("ko-KR", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Seoul" });
+const typeTone = {
+  registration_confirmed: "bg-blue-100 text-blue-700 border-blue-300 dark:bg-blue-950 dark:text-blue-200 dark:border-blue-700",
+  roster_reminder: "bg-violet-100 text-violet-700 border-violet-300 dark:bg-violet-950 dark:text-violet-200 dark:border-violet-700",
+  checkin_notice: "bg-teal-100 text-teal-700 border-teal-300 dark:bg-teal-950 dark:text-teal-200 dark:border-teal-700",
+  fee_reminder: "bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950 dark:text-amber-200 dark:border-amber-700",
+  fee_paid: "bg-green-100 text-green-800 border-green-300 dark:bg-green-950 dark:text-green-200 dark:border-green-700",
+  all: "bg-muted text-foreground border-border",
+} satisfies Record<NoticeHistoryType | "all", string>;
+
 
 function NotificationHistoryPage() {
   const role = useAuthRole();
@@ -42,6 +49,7 @@ function NotificationHistory() {
   });
   const rows = history.data?.pages.flatMap((page) => page.items) ?? [];
   const checkin = history.data?.pages[0]?.checkinAvailability;
+  const someRecipientsUnavailable = history.data?.pages.some((page) => page.recipientLookupPartial);
   const checkinNotStarted = type === "checkin_notice" && checkin === "not_started";
   const showCheckinNotice = (type === "all" || type === "checkin_notice") &&
     (checkin === "unconfigured" || checkin === "unavailable");
@@ -55,11 +63,13 @@ function NotificationHistory() {
       <Button variant="outline" size="sm" disabled={history.isFetching} onClick={() => void history.refetch()}><RefreshCw className="size-4" />새로고침</Button>
     </div>
     <div role="group" aria-label="알림톡 종류" className="flex flex-wrap gap-2">
-      {(["all", ...noticeHistoryTypes] as const).map((value) => <Button key={value} type="button" size="sm"
-        variant={type === value ? "default" : "outline"} aria-pressed={type === value} onClick={() => setType(value)}>
-        {value === "all" ? "전체" : noticeHistoryLabels[value]}</Button>)}
+      {(["all", ...noticeHistoryTypes] as const).map((value) => <button key={value} type="button"
+        className={`inline-flex min-h-9 items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 hover:brightness-95 dark:hover:brightness-110 ${typeTone[value]} ${type === value ? "ring-2 ring-current ring-offset-1 ring-offset-background" : ""}`}
+        aria-pressed={type === value} onClick={() => setType(value)}>
+        {type === value && <span aria-hidden="true">✓</span>}{value === "all" ? "전체" : noticeHistoryLabels[value]}</button>)}
     </div>
-    <p className="text-xs text-muted-foreground">‘발송 접수’는 발송 서비스가 요청을 받았다는 뜻이며, 수신 완료와 다릅니다. 기록되지 않은 발송 경로나 번호는 추정하지 않습니다.</p>
+    <p className="text-xs text-muted-foreground">‘발송 접수’는 솔라피가 요청을 받았다는 뜻이에요. 수신번호는 실제 알림톡 기록과 일치할 때만 표시합니다.</p>
+    {someRecipientsUnavailable && <p role="status" className="text-xs text-muted-foreground">일부 발송 건의 수신번호를 확인하지 못했습니다.</p>}
     {checkinNotStarted && <p role="status" className="rounded-md border bg-muted/35 p-4 text-sm">체크인 안내 내역은 캠프 당일부터 확인할 수 있어요.</p>}
     {showCheckinNotice && <p role="status" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
       {checkin === "unconfigured" ? "체크인용 알림톡 템플릿을 확인할 수 없어 해당 내역을 조회하지 못했습니다." : "체크인 안내의 솔라피 조회가 완료되지 않았습니다. 잠시 후 다시 확인해 주세요."}
@@ -69,16 +79,17 @@ function NotificationHistory() {
     {!history.isPending && !history.isError && !rows.length && !showCheckinNotice && !checkinNotStarted &&
       <p role="status" className="rounded-lg border bg-card p-12 text-center text-muted-foreground">조회된 발송 기록이 없습니다.</p>}
     {rows.length > 0 && <div className="overflow-x-auto rounded-lg border bg-card">
-      <table className="w-full min-w-[660px] text-left text-sm">
+      <table className="w-full min-w-[570px] text-left text-sm">
         <thead className="border-b bg-muted/50 text-muted-foreground"><tr>
-          {["발송 시각 (KST)", "알림 유형", "교회", "수신번호", "발송 경로", "처리 상태"].map((label) => <th scope="col" key={label} className="px-4 py-3 font-medium">{label}</th>)}
+          {["교회 이름", "담당자 이름", "전화번호", "처리 상태"].map((label) => <th scope="col" key={label} className="px-4 py-3 font-medium">{label}</th>)}
         </tr></thead>
         <tbody className="divide-y">{rows.map((row) => <tr key={row.id}>
-          <td className="whitespace-nowrap px-4 py-3 tabular-nums">{sentTime.format(new Date(row.occurredAt))}</td>
-          <td className="px-4 py-3 font-medium">{noticeHistoryLabels[row.type]}</td>
-          <td className="px-4 py-3">{row.churchName ?? "—"}</td>
-          <td className="whitespace-nowrap px-4 py-3">{row.recipientMasked ?? "—"}</td>
-          <td className="px-4 py-3 text-muted-foreground">{sourceLabels[row.source]}</td>
+          <td className="px-4 py-3">
+            <span className={`inline-flex rounded-full border px-2 py-0.5 text-xs font-semibold ${typeTone[row.type]}`}>{noticeHistoryLabels[row.type]}</span>
+            <p className="mt-1 font-medium">{row.churchName ?? "미확인"}</p>
+          </td>
+          <td className="px-4 py-3">{row.managerName ?? "미확인"}</td>
+          <td className="whitespace-nowrap px-4 py-3 tabular-nums">{row.recipientPhone ?? "미확인"}</td>
           <td className="whitespace-nowrap px-4 py-3">{statusLabels[row.status]}</td>
         </tr>)}</tbody>
       </table>

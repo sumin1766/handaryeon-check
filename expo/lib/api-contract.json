@@ -1942,6 +1942,26 @@
                     }
                   ]
                 },
+                "managerName": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "recipientPhone": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "status": {
                   "type": "string",
                   "enum": [
@@ -1982,6 +2002,9 @@
               "unconfigured",
               "unavailable"
             ]
+          },
+          "recipientLookupPartial": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -3442,8 +3465,8 @@
     "src/lib/member-categories.ts": "sha256:d73e88681da3607804cf6140fe3c70a376056435d6cc3a38d78b64eb2b37c49f",
     "src/lib/mobile-api.server.ts": "sha256:95411ece0f8baaf573fbf8c8a457b0364a13fbce2f4219a15dd8e8701aa1a00f",
     "src/lib/mobile-quick.server.ts": "sha256:0af2b7221af4f4137009335b2e76a21a10342bab2b39dd086136d6cafe64431c",
-    "src/lib/notification-history.server.ts": "sha256:5ca2d8b4d28d1d6298e9ae106907c48b485ca0ade1a6888e1ffb1ab55c9c6d99",
-    "src/lib/notification-history.ts": "sha256:2f1bbf7449139646f171e112e42b89960a67888e0431a45eef62f252052a5e7e",
+    "src/lib/notification-history.server.ts": "sha256:9a0d1e36d0ef108ca3bf09de66733d0f5e8b8fe05479bb856a6f00ef7db1f24c",
+    "src/lib/notification-history.ts": "sha256:96784532d25d3acab90a52634272fa20c4e4588fd25fb302f02f3cd608c45c25",
     "src/lib/phone-format.ts": "sha256:e29e3937139d592c3a414af4a1b47afbb1d351d3ca74893a71074d40f79e2a08",
     "src/lib/pre-registration-admin-list.server.ts": "sha256:89ecc7ac05e47dfb2f23a2e1029b164e185b189d6f69f2586edff16e524bf757",
     "src/lib/pre-registration-basic-info.ts": "sha256:f44e58c6dd150f880680cfde52169e7a5469fe1707d1c990467c51597fb8942d",

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  checkinHistoryWindow, knownNoticeStatus, maskedNoticeRecipient, noticeHistoryInput, noticeHistoryOutput, noticeHistoryTypes,
+  checkinHistoryWindow, exactNoticeDestination, knownNoticeStatus, maskedNoticeRecipient, noticeHistoryInput, noticeHistoryOutput, noticeHistoryTypes,
   pageNoticeRows, type NoticeHistoryRow,
 } from "./notification-history";
 
@@ -54,4 +54,13 @@ test("check-in history starts at midnight of the first camp day in Seoul", () =>
     phase: "available", start: Date.parse("2027-01-10T15:00:00Z"), end: Date.parse("2027-01-10T15:00:00Z"),
   });
   assert.equal(checkinHistoryWindow(null, end).phase, "unconfigured");
+});
+
+test("real recipient requires exact stored provider ID and an ATA message, never unrelated data", () => {
+  const entry = { messageId: "idOne", type: "ATA", to: "010-0000-1234", kakaoOptions: { pfId: "camp" } };
+  assert.equal(exactNoticeDestination(entry, "idOne", "camp"), "01000001234");
+  assert.equal(exactNoticeDestination(entry, "idTwo", "camp"), null);
+  assert.equal(exactNoticeDestination({ ...entry, type: "SMS" }, "idOne", "camp"), null);
+  assert.equal(exactNoticeDestination(entry, "idOne", "other"), null);
+  assert.equal(exactNoticeDestination({ ...entry, to: "010****1234" }, "idOne", "camp"), null);
 });

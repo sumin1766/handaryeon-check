@@ -23,12 +23,15 @@ export const noticeHistoryRow = z.object({
   occurredAt: z.string(),
   churchName: z.string().nullable(),
   recipientMasked: z.string().nullable(),
+  managerName: z.string().nullable().optional(),
+  recipientPhone: z.string().nullable().optional(),
   status: z.enum(["accepted", "delivered", "failed", "unknown"]),
 });
 export const noticeHistoryOutput = z.object({
   items: z.array(noticeHistoryRow),
   nextCursor: z.string().nullable(),
   checkinAvailability: z.enum(["available", "not_started", "unconfigured", "unavailable"]),
+  recipientLookupPartial: z.boolean().optional(),
 });
 export type NoticeHistoryInput = z.infer<typeof noticeHistoryInput>;
 export type NoticeHistoryRow = z.infer<typeof noticeHistoryRow>;
@@ -48,7 +51,7 @@ export function maskedNoticeRecipient(value: unknown) {
 }
 
 const cursorFor = (row: NoticeHistoryRow) => `${row.occurredAt}|${row.id}`;
-export function pageNoticeRows(rows: NoticeHistoryRow[], input: NoticeHistoryInput, pageSize = 50) {
+export function pageNoticeRows<T extends NoticeHistoryRow>(rows: T[], input: NoticeHistoryInput, pageSize = 50) {
   const selected = rows
     .filter((r) => !input.type || input.type === "all" || r.type === input.type)
     .filter((r) => !input.source || input.source === "all" || r.source === input.source)
@@ -66,4 +69,21 @@ export function checkinHistoryWindow(startDate: string | null, endDate: string |
     return { phase: "unconfigured" } as const;
   if (now < start) return { phase: "not_started" } as const;
   return { phase: "available", start, end: Math.min(end, now) } as const;
+}
+
+export type NoticeProviderMessage = {
+  messageId?: string;
+  type?: string;
+  to?: string;
+  statusCode?: string;
+  dateCreated?: string;
+  kakaoOptions?: { pfId?: string; templateId?: string; variables?: Record<string, string> };
+};
+/** Match the actual ATA record, never an SMS fallback or a current contact field. */
+export function exactNoticeDestination(message: NoticeProviderMessage | undefined, requestedId: string, profile: string) {
+  if (!message || message.messageId !== requestedId || message.type !== "ATA") return null;
+  if (message.kakaoOptions?.pfId && message.kakaoOptions.pfId !== profile) return null;
+  if (typeof message.to !== "string" || !/^\+?[0-9 ()-]+$/.test(message.to.trim())) return null;
+  const phone = message.to.trim().replace(/[ ()-]/g, "");
+  return /^\+?\d{7,15}$/.test(phone) ? phone : null;
 }

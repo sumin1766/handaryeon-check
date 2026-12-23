@@ -1,12 +1,18 @@
 import { type Db, readAll } from "./mobile-api.server";
 import { readSolapiConfig, solapiAuthorization } from "./solapi-notification.server";
 import {
-  checkinHistoryWindow, knownNoticeStatus, maskedNoticeRecipient, pageNoticeRows,
-  type NoticeHistoryInput, type NoticeHistoryPage, type NoticeHistoryRow,
+  checkinHistoryWindow, exactNoticeDestination, knownNoticeStatus, maskedNoticeRecipient, pageNoticeRows,
+  type NoticeHistoryInput, type NoticeHistoryPage, type NoticeHistoryRow, type NoticeProviderMessage,
 } from "./notification-history";
 
 type Season = { id: string; start_date: string | null; end_date: string | null };
-type Attempt = { id: string; status: string; attempted_at: string };
+type Attempt = { id: string; status: string; attempted_at: string; message_id: string | null };
+type StoredRow = NoticeHistoryRow & { providerId?: string | null };
+type ProviderResult = { messageList?: Record<string, NoticeProviderMessage>; nextKey?: string };
+const historyName = (value?: string | null) => {
+  const s = value?.trim() ?? "";
+  return s && s.length <= 80 && !/^\+?[\d ()-]+$/.test(s) && s !== "-" ? s : null;
+};
 const orderKinds = {
   roster_reminder: "imweb_roster_attempts",
   fee_reminder: "imweb_fee_attempts",
@@ -15,34 +21,37 @@ const orderKinds = {
 type OrderKind = keyof typeof orderKinds;
 const chunks = (ids: string[]) => Array.from({ length: Math.ceil(ids.length / 90) }, (_, i) => ids.slice(i * 90, (i + 1) * 90));
 
-function applicationAttempt(a: Attempt, type: NoticeHistoryRow["type"], churchName: string | undefined): NoticeHistoryRow {
+function applicationAttempt(a: Attempt, type: NoticeHistoryRow["type"], rec?: { church_name: string; manager_name: string }): StoredRow {
   return {
     id: `${type}:${a.id}`, type, source: "unknown",
-    occurredAt: new Date(a.attempted_at).toISOString(), churchName: churchName || null,
+    occurredAt: new Date(a.attempted_at).toISOString(), churchName: historyName(rec?.church_name),
+    managerName: historyName(rec?.manager_name), providerId: a.message_id,
     // A current order phone may not be the number used for an earlier send.
     recipientMasked: null, status: knownNoticeStatus(a.status),
   };
 }
 
 async function orderAttempts(db: Db, seasonId: string, types: OrderKind[]) {
-  const orders = await readAll<{ order_no: string; church_name: string }>((f, t) =>
-    db.from("imweb_orders").select("order_no,church_name").eq("season_id", seasonId)
+  const orders = await readAll<{ order_no: string; church_name: string; manager_name: string }>((f, t) =>
+    db.from("imweb_orders").select("order_no,church_name,manager_name").eq("season_id", seasonId)
       .order("order_no").range(f, t));
-  const church = new Map(orders.map((o) => [o.order_no, o.church_name]));
+  const church = new Map(orders.map((o) => [o.order_no, o]));
   const rows = await Promise.all(types.map(async (kind) => {
     const logs = await readAll<Attempt & { order_no: string; message_id: string | null }>((f, t) =>
       db.from(orderKinds[kind]).select("id,order_no,attempted_at,status,message_id")
         .eq("season_id", seasonId).neq("status", "unsent").order("id").range(f, t));
-    const byMessage = new Map<string, { row: NoticeHistoryRow; churches: Set<string> }>();
+    const byMessage = new Map<string, { row: StoredRow; churches: Set<string>; managers: Set<string> }>();
     for (const attempt of logs) {
       const row = applicationAttempt(attempt, kind, church.get(attempt.order_no));
       const key = attempt.message_id ? "provider:" + attempt.message_id : row.id;
-      const group = byMessage.get(key) ?? { row, churches: new Set<string>() };
+      const group = byMessage.get(key) ?? { row, churches: new Set<string>(), managers: new Set<string>() };
       if (row.churchName) group.churches.add(row.churchName);
+      if (row.managerName) group.managers.add(row.managerName);
       byMessage.set(key, group);
     }
-    return [...byMessage.values()].map(({ row, churches }) => ({
+    return [...byMessage.values()].map(({ row, churches, managers }) => ({
       ...row,
+      managerName: managers.size === 1 ? [...managers][0] : null,
       churchName: [...churches].sort((a, b) => a.localeCompare(b, "ko")).join(" · ") || null,
     }));
   }));
@@ -50,23 +59,22 @@ async function orderAttempts(db: Db, seasonId: string, types: OrderKind[]) {
 }
 
 async function confirmationAttempts(db: Db, seasonId: string) {
-  const registrations = await readAll<{ id: string; church_name: string }>((f, t) =>
-    db.from("pre_registrations").select("id,church_name").eq("season_id", seasonId).order("id").range(f, t));
-  const church = new Map(registrations.map((r) => [r.id, r.church_name]));
-  const rows: NoticeHistoryRow[] = [];
+  const registrations = await readAll<{ id: string; church_name: string; manager_name: string }>((f, t) =>
+    db.from("pre_registrations").select("id,church_name,manager_name").eq("season_id", seasonId).order("id").range(f, t));
+  const church = new Map(registrations.map((r) => [r.id, r]));
+  const rows: StoredRow[] = [];
   for (const chunk of chunks([...church.keys()])) {
     const logs = await readAll<Attempt & { pre_registration_id: string }>((f, t) =>
       db.from("pre_registration_notification_attempts")
-        .select("id,pre_registration_id,attempted_at,status")
+        .select("id,pre_registration_id,attempted_at,status,message_id")
         .in("pre_registration_id", chunk).neq("status", "unsent").order("id").range(f, t));
     rows.push(...logs.map((a) => applicationAttempt(a, "registration_confirmed", church.get(a.pre_registration_id))));
   }
   return rows;
 }
 
-type ProviderRow = { messageId?: string; type?: string; to?: string; statusCode?: string; dateCreated?: string; kakaoOptions?: { pfId?: string; templateId?: string } };
 export function mapCheckinProvider(
-  messages: ProviderRow[], template: string, profile: string, from: number, to: number,
+  messages: NoticeProviderMessage[], template: string, profile: string, from: number, to: number,
 ): NoticeHistoryRow[] {
   return messages.flatMap((m) => {
     const time = Date.parse(m?.dateCreated ?? "");
@@ -75,7 +83,9 @@ export function mapCheckinProvider(
         m.kakaoOptions?.pfId !== profile || m.kakaoOptions?.templateId !== template) return [];
     return [{
       id: `checkin_notice:${m.messageId}`, type: "checkin_notice", source: "unknown",
-      occurredAt: new Date(time).toISOString(), churchName: null,
+      occurredAt: new Date(time).toISOString(), churchName: historyName(m.kakaoOptions?.variables?.["#{교회명}"]),
+      managerName: historyName(m.kakaoOptions?.variables?.["#{담당자명}"]),
+      recipientPhone: exactNoticeDestination(m, m.messageId, profile),
       recipientMasked: maskedNoticeRecipient(m.to), status: knownNoticeStatus(m.statusCode ?? ""),
     }];
   });
@@ -84,7 +94,7 @@ export function mapCheckinProvider(
 const CHECKIN_TEMPLATE_NAME = "캠프 당일 체크인 안내";
 type ProviderState = { items: NoticeHistoryRow[]; availability: NoticeHistoryPage["checkinAvailability"] };
 // Restrict provider results to the known template, channel, ATA type and camp dates.
-// Never return or persist message content, URLs, template variables, or full phone numbers.
+// Never return or persist message content, URLs, template variables, or full phone numbers outside the authorized administrator response.
 async function checkinAttempts(season: Season): Promise<ProviderState> {
   const window = checkinHistoryWindow(season.start_date, season.end_date);
   // These notices are sent on camp day. Do not call the provider ahead of it.
@@ -129,7 +139,7 @@ async function checkinAttempts(season: Season): Promise<ProviderState> {
     url.searchParams.set("value", template + ",ATA");
     const rows = new Map<string, NoticeHistoryRow>();
     for (let n = 0; n < 30; n++) {
-      const body = await fetchReadOnly(url) as { messageList?: Record<string, ProviderRow>; nextKey?: string };
+      const body = await fetchReadOnly(url) as ProviderResult;
       if (!body.messageList || Array.isArray(body.messageList) || typeof body.messageList !== "object")
         throw new Error("Invalid provider response");
       for (const row of mapCheckinProvider(Object.values(body.messageList), template, config.pfId, start, end)) rows.set(row.id, row);
@@ -143,6 +153,53 @@ async function checkinAttempts(season: Season): Promise<ProviderState> {
   }
 }
 
+const PROVIDER_ID = /^[a-z\d_-]{1,100}$/i;
+function providerName(message: NoticeProviderMessage | undefined, key: string) {
+  return historyName(message?.kakaoOptions?.variables?.[key]);
+}
+
+// Exact message IDs come only from server-side camp logs. No caller can supply
+// arbitrary IDs. Read only the messages on the requested admin page.
+async function hydrateRecipients(items: StoredRow[]) {
+  const ids = [...new Set(items.flatMap((item) => item.providerId && PROVIDER_ID.test(item.providerId) ? [item.providerId] : []))];
+  const byId = new Map<string, NoticeProviderMessage>();
+  if (!ids.length) return { byId, partial: false, profile: "" };
+  const config = readSolapiConfig();
+  if (!config.apiKey || !config.apiSecret || !config.pfId) return { byId, partial: true, profile: "" };
+  let partial = false;
+  await Promise.all(Array.from({ length: Math.ceil(ids.length / 20) }, (_, i) => ids.slice(i * 20, (i + 1) * 20))
+    .map(async (batch) => {
+      try {
+        const url = new URL("https://api.solapi.com/messages/v4/list");
+        url.searchParams.set("messageIds", JSON.stringify(batch));
+        url.searchParams.set("limit", String(batch.length));
+        const res = await fetch(url, {
+          method: "GET", redirect: "error", signal: AbortSignal.timeout(6500),
+          headers: { Authorization: await solapiAuthorization(config) },
+        });
+        if (!res.ok) {
+          console.warn("Notice history: Solapi message read returned", res.status);
+          partial = true;
+          return;
+        }
+        const body = await res.json() as ProviderResult;
+        if (!body.messageList || Array.isArray(body.messageList) || typeof body.messageList !== "object") {
+          partial = true;
+          return;
+        }
+        const requested = new Set(batch);
+        for (const message of Object.values(body.messageList)) {
+          if (message?.messageId && requested.has(message.messageId) &&
+              exactNoticeDestination(message, message.messageId, config.pfId)) byId.set(message.messageId, message);
+        }
+        if (!batch.every((id) => byId.has(id))) partial = true;
+      } catch {
+        partial = true;
+      }
+    }));
+  return { byId, partial, profile: config.pfId };
+}
+
 export async function readNoticeHistory(db: Db, season: Season, input: NoticeHistoryInput): Promise<NoticeHistoryPage> {
   const all = !input.type || input.type === "all";
   const orderTypes = (Object.keys(orderKinds) as OrderKind[]).filter((t) => all || t === input.type);
@@ -153,5 +210,24 @@ export async function readNoticeHistory(db: Db, season: Season, input: NoticeHis
     all || input.type === "registration_confirmed" ? confirmationAttempts(db, season.id) : [],
     provider,
   ]);
-  return { ...pageNoticeRows([...orders, ...registrations, ...checkin.items], input), checkinAvailability: checkin.availability };
+  const page = pageNoticeRows<StoredRow>([...orders, ...registrations, ...checkin.items], input);
+  const lookup = await hydrateRecipients(page.items);
+  return {
+    nextCursor: page.nextCursor,
+    checkinAvailability: checkin.availability,
+    recipientLookupPartial: lookup.partial,
+    items: page.items.map(({ providerId, ...row }) => {
+      const message = providerId ? lookup.byId.get(providerId) : undefined;
+      if (!message || !providerId) return row;
+      const phone = exactNoticeDestination(message, providerId, lookup.profile);
+      const confirmedStatus = knownNoticeStatus(String(message.statusCode ?? ""));
+      return {
+        ...row,
+        managerName: providerName(message, "#{담당자명}") ?? row.managerName,
+        recipientPhone: phone,
+        recipientMasked: maskedNoticeRecipient(phone),
+        status: confirmedStatus === "unknown" ? row.status : confirmedStatus,
+      };
+    }),
+  };
 }
