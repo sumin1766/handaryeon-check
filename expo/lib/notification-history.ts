@@ -30,7 +30,7 @@ export interface HistoryRecord {
 export interface HistoryPage {
   items: HistoryRecord[];
   nextCursor: string | null;
-  checkinAvailability?: "available" | "unconfigured" | "unavailable";
+  checkinAvailability?: "available" | "not_started" | "unconfigured" | "unavailable";
 }
 
 export function listNotificationHistory(input: {

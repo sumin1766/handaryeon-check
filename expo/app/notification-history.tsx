@@ -119,7 +119,9 @@ function HistoryList({ input, filters, paddingBottom, tint, pageIndex, goBack, g
   goForward: (cursor: string) => void;
 }) {
   const { data, failed, loading, refreshing, reload, refresh } = useApi(() => listNotificationHistory(input));
-  const checkinMessage = input.type === "all" || input.type === "checkin_notice"
+  const checkinMessage = input.type === "checkin_notice" && data?.checkinAvailability === "not_started"
+    ? "체크인 안내 내역은 캠프 당일부터 확인할 수 있어요."
+    : input.type === "all" || input.type === "checkin_notice"
     ? data?.checkinAvailability === "unconfigured"
       ? "캠프 당일 체크인 안내는 연결된 발송 템플릿이 없어 조회할 수 없습니다."
       : data?.checkinAvailability === "unavailable"

@@ -42,7 +42,9 @@ function NotificationHistory() {
   });
   const rows = history.data?.pages.flatMap((page) => page.items) ?? [];
   const checkin = history.data?.pages[0]?.checkinAvailability;
-  const showCheckinNotice = (type === "all" || type === "checkin_notice") && checkin && checkin !== "available";
+  const checkinNotStarted = type === "checkin_notice" && checkin === "not_started";
+  const showCheckinNotice = (type === "all" || type === "checkin_notice") &&
+    (checkin === "unconfigured" || checkin === "unavailable");
   return <section className="space-y-5">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="space-y-2">
@@ -58,12 +60,13 @@ function NotificationHistory() {
         {value === "all" ? "전체" : noticeHistoryLabels[value]}</Button>)}
     </div>
     <p className="text-xs text-muted-foreground">‘발송 접수’는 발송 서비스가 요청을 받았다는 뜻이며, 수신 완료와 다릅니다. 기록되지 않은 발송 경로나 번호는 추정하지 않습니다.</p>
+    {checkinNotStarted && <p role="status" className="rounded-md border bg-muted/35 p-4 text-sm">체크인 안내 내역은 캠프 당일부터 확인할 수 있어요.</p>}
     {showCheckinNotice && <p role="status" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
       {checkin === "unconfigured" ? "체크인용 알림톡 템플릿을 확인할 수 없어 해당 내역을 조회하지 못했습니다." : "체크인 안내의 솔라피 조회가 완료되지 않았습니다. 잠시 후 다시 확인해 주세요."}
     </p>}
     {history.isPending && <p role="status" className="py-12 text-center text-muted-foreground">발송 내역 불러오는 중…</p>}
     {history.isError && <p role="alert" className="rounded-md border p-4 text-sm text-destructive">발송 내역을 불러오지 못했습니다. 권한 확인 후 새로고침해 주세요.</p>}
-    {!history.isPending && !history.isError && !rows.length && !showCheckinNotice &&
+    {!history.isPending && !history.isError && !rows.length && !showCheckinNotice && !checkinNotStarted &&
       <p role="status" className="rounded-lg border bg-card p-12 text-center text-muted-foreground">조회된 발송 기록이 없습니다.</p>}
     {rows.length > 0 && <div className="overflow-x-auto rounded-lg border bg-card">
       <table className="w-full min-w-[660px] text-left text-sm">

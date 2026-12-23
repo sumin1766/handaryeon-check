@@ -451,10 +451,10 @@ export interface ListNotificationHistoryOutput {
     status: "accepted" | "delivered" | "failed" | "unknown" | "__unknown__";
   }[];
   nextCursor: string | null;
-  checkinAvailability: "available" | "unconfigured" | "unavailable" | "__unknown__";
+  checkinAvailability: "available" | "not_started" | "unconfigured" | "unavailable" | "__unknown__";
 }
 export function listNotificationHistory(input: ListNotificationHistoryInput = {}): Promise<ListNotificationHistoryOutput> {
-  return api.get<ListNotificationHistoryOutput>(`/api/public/mobile-notification-history` + "?input=" + encodeURIComponent(JSON.stringify(input))).then((data) => _knownEnums(data, {"props":{"items":{"items":{"props":{"type":{"enum":["registration_confirmed","roster_reminder","checkin_notice","fee_reminder","fee_paid"]},"source":{"enum":["web","mobile","unknown"]},"status":{"enum":["accepted","delivered","failed","unknown"]}}}},"checkinAvailability":{"enum":["available","unconfigured","unavailable"]}}}) as ListNotificationHistoryOutput);
+  return api.get<ListNotificationHistoryOutput>(`/api/public/mobile-notification-history` + "?input=" + encodeURIComponent(JSON.stringify(input))).then((data) => _knownEnums(data, {"props":{"items":{"items":{"props":{"type":{"enum":["registration_confirmed","roster_reminder","checkin_notice","fee_reminder","fee_paid"]},"source":{"enum":["web","mobile","unknown"]},"status":{"enum":["accepted","delivered","failed","unknown"]}}}},"checkinAvailability":{"enum":["available","not_started","unconfigured","unavailable"]}}}) as ListNotificationHistoryOutput);
 }
 
 export interface ListOnsiteChurchesOutput {

@@ -1,7 +1,7 @@
 import { type Db, readAll } from "./mobile-api.server";
 import { readSolapiConfig, solapiAuthorization } from "./solapi-notification.server";
 import {
-  knownNoticeStatus, maskedNoticeRecipient, pageNoticeRows,
+  checkinHistoryWindow, knownNoticeStatus, maskedNoticeRecipient, pageNoticeRows,
   type NoticeHistoryInput, type NoticeHistoryPage, type NoticeHistoryRow,
 } from "./notification-history";
 
@@ -86,13 +86,13 @@ type ProviderState = { items: NoticeHistoryRow[]; availability: NoticeHistoryPag
 // Restrict provider results to the known template, channel, ATA type and camp dates.
 // Never return or persist message content, URLs, template variables, or full phone numbers.
 async function checkinAttempts(season: Season): Promise<ProviderState> {
+  const window = checkinHistoryWindow(season.start_date, season.end_date);
+  // These notices are sent on camp day. Do not call the provider ahead of it.
+  if (window.phase !== "available") return { items: [], availability: window.phase };
+  const { start, end } = window;
   const config = readSolapiConfig();
   const configured = process.env["SOLAPI_TEMPLATE_ID_CHECKIN"]?.trim();
-  if (!config.apiKey || !config.apiSecret || !config.pfId || !season.start_date || !season.end_date)
-    return { items: [], availability: "unconfigured" };
-  const start = Date.parse(season.start_date + "T00:00:00+09:00");
-  const end = Date.parse(season.end_date + "T23:59:59.999+09:00");
-  if (!Number.isFinite(start) || !Number.isFinite(end) || start > end)
+  if (!config.apiKey || !config.apiSecret || !config.pfId)
     return { items: [], availability: "unconfigured" };
   const fetchReadOnly = async (url: URL) => {
     const res = await fetch(url, {
@@ -120,11 +120,10 @@ async function checkinAttempts(season: Season): Promise<ProviderState> {
       template = candidates[0]?.templateId;
     }
     if (!template || !/^[a-z\d_-]{1,100}$/i.test(template)) return { items: [], availability: "unconfigured" };
-    if (Date.now() < start) return { items: [], availability: "available" };
     const url = new URL("https://api.solapi.com/messages/v4/list");
     url.searchParams.set("limit", "100");
     url.searchParams.set("startDate", new Date(start).toISOString());
-    url.searchParams.set("endDate", new Date(Math.min(end, Date.now())).toISOString());
+    url.searchParams.set("endDate", new Date(end).toISOString());
     url.searchParams.set("criteria", "kakaoTemplateId,type");
     url.searchParams.set("cond", "eq,eq");
     url.searchParams.set("value", template + ",ATA");

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  knownNoticeStatus, maskedNoticeRecipient, noticeHistoryInput, noticeHistoryOutput, noticeHistoryTypes,
+  checkinHistoryWindow, knownNoticeStatus, maskedNoticeRecipient, noticeHistoryInput, noticeHistoryOutput, noticeHistoryTypes,
   pageNoticeRows, type NoticeHistoryRow,
 } from "./notification-history";
 
@@ -45,4 +45,13 @@ test("wire types reject arbitrary filters and drop private fields", () => {
     items: [{ ...records[0], fullPhone: "01000000000", content: "never expose" }] });
   assert.equal(Object.hasOwn(page.items[0]!, "fullPhone"), false);
   assert.equal(Object.hasOwn(page.items[0]!, "content"), false);
+});
+
+test("check-in history starts at midnight of the first camp day in Seoul", () => {
+  const start = "2027-01-11", end = "2027-01-14";
+  assert.equal(checkinHistoryWindow(start, end, Date.parse("2027-01-10T14:59:59.999Z")).phase, "not_started");
+  assert.deepEqual(checkinHistoryWindow(start, end, Date.parse("2027-01-10T15:00:00Z")), {
+    phase: "available", start: Date.parse("2027-01-10T15:00:00Z"), end: Date.parse("2027-01-10T15:00:00Z"),
+  });
+  assert.equal(checkinHistoryWindow(null, end).phase, "unconfigured");
 });

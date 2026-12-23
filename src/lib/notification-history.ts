@@ -28,7 +28,7 @@ export const noticeHistoryRow = z.object({
 export const noticeHistoryOutput = z.object({
   items: z.array(noticeHistoryRow),
   nextCursor: z.string().nullable(),
-  checkinAvailability: z.enum(["available", "unconfigured", "unavailable"]),
+  checkinAvailability: z.enum(["available", "not_started", "unconfigured", "unavailable"]),
 });
 export type NoticeHistoryInput = z.infer<typeof noticeHistoryInput>;
 export type NoticeHistoryRow = z.infer<typeof noticeHistoryRow>;
@@ -56,4 +56,14 @@ export function pageNoticeRows(rows: NoticeHistoryRow[], input: NoticeHistoryInp
     .sort((a, b) => cursorFor(a) > cursorFor(b) ? -1 : cursorFor(a) < cursorFor(b) ? 1 : 0);
   const items = selected.slice(0, pageSize);
   return { items, nextCursor: selected.length > pageSize ? cursorFor(items[items.length - 1]!) : null };
+}
+
+export function checkinHistoryWindow(startDate: string | null, endDate: string | null, now = Date.now()) {
+  if (!startDate || !endDate) return { phase: "unconfigured" } as const;
+  const start = Date.parse(startDate + "T00:00:00+09:00");
+  const end = Date.parse(endDate + "T23:59:59.999+09:00");
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start > end)
+    return { phase: "unconfigured" } as const;
+  if (now < start) return { phase: "not_started" } as const;
+  return { phase: "available", start, end: Math.min(end, now) } as const;
 }
