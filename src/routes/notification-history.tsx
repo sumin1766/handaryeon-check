@@ -50,6 +50,8 @@ function NotificationHistory() {
   const rows = history.data?.pages.flatMap((page) => page.items) ?? [];
   const checkin = history.data?.pages[0]?.checkinAvailability;
   const someRecipientsUnavailable = history.data?.pages.some((page) => page.recipientLookupPartial);
+  const needsProviderAccess = history.data?.pages.some((page) => page.recipientLookupIssue === "access");
+  const providerReadFailed = history.data?.pages.some((page) => page.recipientLookupIssue === "service");
   const checkinNotStarted = type === "checkin_notice" && checkin === "not_started";
   const showCheckinNotice = (type === "all" || type === "checkin_notice") &&
     (checkin === "unconfigured" || checkin === "unavailable");
@@ -69,7 +71,9 @@ function NotificationHistory() {
         {type === value && <span aria-hidden="true">✓</span>}{value === "all" ? "전체" : noticeHistoryLabels[value]}</button>)}
     </div>
     <p className="text-xs text-muted-foreground">‘발송 접수’는 솔라피가 요청을 받았다는 뜻이에요. 수신번호는 실제 알림톡 기록과 일치할 때만 표시합니다.</p>
-    {someRecipientsUnavailable && <p role="status" className="text-xs text-muted-foreground">일부 발송 건의 수신번호를 확인하지 못했습니다.</p>}
+    {someRecipientsUnavailable && <p role="status" className="text-xs text-muted-foreground">{needsProviderAccess ? "솔라피 발송 이력 조회 권한을 확인해야 수신번호를 표시할 수 있습니다."
+      : providerReadFailed ? "솔라피에서 일부 수신번호를 불러오지 못했습니다."
+      : "솔라피에서 확인되지 않은 수신번호는 ‘미확인’으로 표시합니다."}</p>}
     {checkinNotStarted && <p role="status" className="rounded-md border bg-muted/35 p-4 text-sm">체크인 안내 내역은 캠프 당일부터 확인할 수 있어요.</p>}
     {showCheckinNotice && <p role="status" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
       {checkin === "unconfigured" ? "체크인용 알림톡 템플릿을 확인할 수 없어 해당 내역을 조회하지 못했습니다." : "체크인 안내의 솔라피 조회가 완료되지 않았습니다. 잠시 후 다시 확인해 주세요."}

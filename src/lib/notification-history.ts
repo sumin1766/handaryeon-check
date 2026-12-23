@@ -32,6 +32,7 @@ export const noticeHistoryOutput = z.object({
   nextCursor: z.string().nullable(),
   checkinAvailability: z.enum(["available", "not_started", "unconfigured", "unavailable"]),
   recipientLookupPartial: z.boolean().optional(),
+  recipientLookupIssue: z.enum(["access", "service", "no_match"]).optional(),
 });
 export type NoticeHistoryInput = z.infer<typeof noticeHistoryInput>;
 export type NoticeHistoryRow = z.infer<typeof noticeHistoryRow>;

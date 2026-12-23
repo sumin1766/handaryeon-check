@@ -163,15 +163,21 @@ function providerName(message: NoticeProviderMessage | undefined, key: string) {
 async function hydrateRecipients(items: StoredRow[]) {
   const ids = [...new Set(items.flatMap((item) => item.providerId && PROVIDER_ID.test(item.providerId) ? [item.providerId] : []))];
   const byId = new Map<string, NoticeProviderMessage>();
-  if (!ids.length) return { byId, partial: false, profile: "" };
+  if (!ids.length) return { byId, partial: false, profile: "", issue: undefined };
   const config = readSolapiConfig();
-  if (!config.apiKey || !config.apiSecret || !config.pfId) return { byId, partial: true, profile: "" };
-  let partial = false;
+  if (!config.apiKey || !config.apiSecret || !config.pfId) return { byId, partial: true, profile: "", issue: "access" as const };
+  const issues = new Set<NonNullable<NoticeHistoryPage["recipientLookupIssue"]>>();
   await Promise.all(Array.from({ length: Math.ceil(ids.length / 20) }, (_, i) => ids.slice(i * 20, (i + 1) * 20))
     .map(async (batch) => {
       try {
         const url = new URL("https://api.solapi.com/messages/v4/list");
-        url.searchParams.set("messageIds", JSON.stringify(batch));
+        if (batch.length === 1) {
+          url.searchParams.set("criteria", "messageId");
+          url.searchParams.set("cond", "eq");
+          url.searchParams.set("value", batch[0]!);
+        } else {
+          url.searchParams.set("messageIds", JSON.stringify(batch));
+        }
         url.searchParams.set("limit", String(batch.length));
         const res = await fetch(url, {
           method: "GET", redirect: "error", signal: AbortSignal.timeout(6500),
@@ -179,25 +185,27 @@ async function hydrateRecipients(items: StoredRow[]) {
         });
         if (!res.ok) {
           console.warn("Notice history: Solapi message read returned", res.status);
-          partial = true;
+          issues.add(res.status === 401 || res.status === 403 ? "access" : "service");
           return;
         }
         const body = await res.json() as ProviderResult;
         if (!body.messageList || Array.isArray(body.messageList) || typeof body.messageList !== "object") {
-          partial = true;
+          issues.add("service");
           return;
         }
         const requested = new Set(batch);
-        for (const message of Object.values(body.messageList)) {
-          if (message?.messageId && requested.has(message.messageId) &&
-              exactNoticeDestination(message, message.messageId, config.pfId)) byId.set(message.messageId, message);
+        for (const [key, record] of Object.entries(body.messageList)) {
+          const id = record?.messageId ?? key;
+          const message = { ...record, messageId: id };
+          if (requested.has(id) && exactNoticeDestination(message, id, config.pfId)) byId.set(id, message);
         }
-        if (!batch.every((id) => byId.has(id))) partial = true;
+        if (!batch.every((id) => byId.has(id))) issues.add("no_match");
       } catch {
-        partial = true;
+        issues.add("service");
       }
     }));
-  return { byId, partial, profile: config.pfId };
+  const issue: NoticeHistoryPage["recipientLookupIssue"] = issues.has("access") ? "access" : issues.has("service") ? "service" : issues.has("no_match") ? "no_match" : undefined;
+  return { byId, partial: Boolean(issue), profile: config.pfId, issue };
 }
 
 export async function readNoticeHistory(db: Db, season: Season, input: NoticeHistoryInput): Promise<NoticeHistoryPage> {
@@ -216,6 +224,7 @@ export async function readNoticeHistory(db: Db, season: Season, input: NoticeHis
     nextCursor: page.nextCursor,
     checkinAvailability: checkin.availability,
     recipientLookupPartial: lookup.partial,
+    recipientLookupIssue: lookup.issue,
     items: page.items.map(({ providerId, ...row }) => {
       const message = providerId ? lookup.byId.get(providerId) : undefined;
       if (!message || !providerId) return row;
