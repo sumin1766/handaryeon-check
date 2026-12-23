@@ -28,8 +28,8 @@ const typePalettes: Record<HistoryType, { light: Palette; dark: Palette }> = {
     dark: { foreground: "#ddd6fe", background: "#3b2462" },
   },
   checkin_notice: {
-    light: { foreground: "#0f766e", background: "#ccfbf1" },
-    dark: { foreground: "#99f6e4", background: "#134e4a" },
+    light: { foreground: "#9f1239", background: "#ffe4e6" },
+    dark: { foreground: "#fecdd3", background: "#4c0519" },
   },
   fee_reminder: {
     light: { foreground: "#92400e", background: "#fef3c7" },
@@ -100,10 +100,7 @@ function HistoryCard({ item }: { item: HistoryRecord }) {
   const oldPhoneTail = item.recipientMasked?.match(/\d{4}\s*$/)?.[0]?.trim();
   const recipient = item.recipientPhone?.trim() || (oldPhoneTail ? `끝자리 ${oldPhoneTail}` : "미확인");
   return (
-    <View
-      style={{ borderStartColor: foreground, borderStartWidth: 3 }}
-      className="gap-2 rounded-card bg-card px-inset py-3"
-    >
+    <View className="gap-2 rounded-card bg-card px-inset py-3">
       <Text
         style={{ color: foreground, backgroundColor: background }}
         className="self-start rounded-full px-2.5 py-1 text-[12px] font-semibold"

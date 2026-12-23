@@ -19,7 +19,7 @@ const statusLabels = { accepted: "발송 접수", delivered: "수신 완료", fa
 const typeTone = {
   registration_confirmed: "bg-blue-100 text-blue-700 border-blue-300 dark:bg-blue-950 dark:text-blue-200 dark:border-blue-700",
   roster_reminder: "bg-violet-100 text-violet-700 border-violet-300 dark:bg-violet-950 dark:text-violet-200 dark:border-violet-700",
-  checkin_notice: "bg-teal-100 text-teal-700 border-teal-300 dark:bg-teal-950 dark:text-teal-200 dark:border-teal-700",
+  checkin_notice: "bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950 dark:text-rose-200 dark:border-rose-700",
   fee_reminder: "bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950 dark:text-amber-200 dark:border-amber-700",
   fee_paid: "bg-green-100 text-green-800 border-green-300 dark:bg-green-950 dark:text-green-200 dark:border-green-700",
   all: "bg-muted text-foreground border-border",
