@@ -96,19 +96,22 @@ async function checkinAttempts(season: Season): Promise<ProviderState> {
     return { items: [], availability: "unconfigured" };
   const fetchReadOnly = async (url: URL) => {
     const res = await fetch(url, {
-      method: "GET", redirect: "error", signal: AbortSignal.timeout(5000), cache: "no-store",
+      method: "GET", redirect: "error", signal: AbortSignal.timeout(8000),
       headers: { Authorization: await solapiAuthorization(config) },
     });
-    if (!res.ok) throw new Error("Provider history unavailable");
+    if (!res.ok) {
+      // Only the HTTP status is recorded; never include URL, request headers, or response body.
+      console.warn("Check-in notice history: Solapi read returned", res.status);
+      throw new Error("Provider history unavailable");
+    }
     return res.json();
   };
   try {
     let template = configured;
     if (!template) {
-      const url = new URL("https://api.solapi.com/kakao/v2/templates/");
+      const url = new URL("https://api.solapi.com/kakao/v2/templates");
       url.searchParams.set("channelId", config.pfId);
-      url.searchParams.set("name", CHECKIN_TEMPLATE_NAME);
-      url.searchParams.set("limit", "100");
+      url.searchParams.set("limit", "20");
       const body = await fetchReadOnly(url) as { templateList?: Array<{ templateId: string; name: string; channelId?: string }>; nextKey?: string };
       const candidates = Array.isArray(body.templateList) ? body.templateList.filter((t) =>
         t.name?.trim() === CHECKIN_TEMPLATE_NAME && t.channelId === config.pfId) : [];
