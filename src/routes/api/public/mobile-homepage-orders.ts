@@ -14,10 +14,14 @@ import {
 
 const NoticeInput = z.object({
   seasonId: z.uuid(),
-  kind: z.enum(["roster", "fee"]),
+  kind: z.enum(["roster", "fee", "paid"]),
   includeSent: z.boolean(),
   orderNos: z.array(z.string().min(1).max(80)).min(1).max(5000).optional(),
 });
+function selectedPaidOrders(orderNos: string[] | undefined) {
+  if (!orderNos?.length) throw apiError(400, "입금확인 안내를 보낼 주문을 선택해 주세요.");
+  return orderNos;
+}
 async function noticeDb(userId: string | null, seasonId: string) {
   requireAdmin(userId);
   const db = await adminDb();
@@ -41,6 +45,7 @@ export const Route = createFileRoute("/api/public/mobile-homepage-orders")({
         output: z.object({
           seasonId: z.string(),
           syncedAt: z.string().nullable(),
+          supportsPaidNotice: z.boolean().optional(),
           totals: z.object({ lodging: Total, nonlodging: Total, cancelled: Total, unpaid: Total }),
           orders: z.array(
             z.object({
@@ -64,13 +69,14 @@ export const Route = createFileRoute("/api/public/mobile-homepage-orders")({
               unpaid: z.boolean(),
               rosterNotice: z.string().nullable(),
               feeNotice: z.string().nullable(),
+              paidNotice: z.string().nullable().optional(),
               // 명단 연결 상태: 연결됨 / 명단 미제출 / 확인 필요.
               match: z.enum(["linked", "missing", "review"]),
             }),
           ),
         }),
         handler: async ({ userId }) => {
-          requireStaff(userId);
+          const role = requireStaff(userId);
           const db = await adminDb();
           const season = await requireSeason(db);
           const { imwebDashboard } = await import("@/lib/imweb-orders.server");
@@ -78,6 +84,7 @@ export const Route = createFileRoute("/api/public/mobile-homepage-orders")({
           return {
             seasonId: season.id,
             syncedAt: board.syncedAt,
+            supportsPaidNotice: role === "admin",
             totals: {
               lodging: total(orderGroupTotals(board.rows, "lodging")),
               nonlodging: total(orderGroupTotals(board.rows, "nonlodging")),
@@ -112,6 +119,7 @@ export const Route = createFileRoute("/api/public/mobile-homepage-orders")({
               match: o.match_status,
               rosterNotice: visibleNotices(o).roster?.status ?? null,
               feeNotice: visibleNotices(o).fee?.status ?? null,
+              paidNotice: role === "admin" ? o.fee_paid_notice?.status ?? null : null,
             })),
           };
         },
@@ -146,13 +154,28 @@ export const Route = createFileRoute("/api/public/mobile-homepage-orders")({
               phone: z.string(),
               amount: z.number().nullable(),
               review: z.boolean(),
+              quantity: z.number().optional(),
             }),
           ),
           excluded: z.array(z.object({ church: z.string(), reason: z.string() })),
         }),
         handler: async ({ userId, input }) => {
           const db = await noticeDb(userId, input.seasonId);
-          const { rosterPreview, feePreview } = await import("@/lib/imweb-orders.server");
+          const { rosterPreview, feePreview, feePaidPreview } = await import("@/lib/imweb-orders.server");
+          if (input.kind === "paid") {
+            const orderNos = selectedPaidOrders(input.orderNos);
+            const p = await friendly(() => feePaidPreview(db, input.seasonId, input.includeSent, orderNos));
+            return {
+              version: p.version,
+              templateReady: p.templateReady,
+              resendCount: p.resendCount,
+              recipients: p.recipients.map(r => ({
+                church: r.church_name, manager: r.manager_name, phone: r.phone,
+                amount: r.total_price, quantity: r.quantity, review: false,
+              })),
+              excluded: p.excludedRows.map(r => ({ church: r.church_name, reason: r.reason })),
+            };
+          }
           const preview = input.kind === "fee" ? feePreview : rosterPreview;
           const p = await friendly(
             async () => await preview(db, input.seasonId, input.includeSent, input.orderNos),
@@ -186,11 +209,13 @@ export const Route = createFileRoute("/api/public/mobile-homepage-orders")({
         output: z.object({ sent: z.number(), failed: z.number() }),
         handler: async ({ userId, input }) => {
           const db = await noticeDb(userId, input.seasonId);
-          const { sendRosterNotices, sendFeeNotices } = await import("@/lib/imweb-orders.server");
-          const send = input.kind === "fee" ? sendFeeNotices : sendRosterNotices;
-          const result = await friendly(() =>
-            send(db, input.seasonId, input.includeSent, input.version, input.orderNos),
-          );
+          const { sendRosterNotices, sendFeeNotices, sendFeePaidNotices } = await import("@/lib/imweb-orders.server");
+          const { seasonId, includeSent, version, orderNos } = input;
+          const result = await friendly(() => {
+            if (input.kind === "paid") return sendFeePaidNotices(db, seasonId, includeSent, version, selectedPaidOrders(orderNos));
+            const send = input.kind === "fee" ? sendFeeNotices : sendRosterNotices;
+            return send(db, seasonId, includeSent, version, orderNos);
+          });
           await hintStaffViews(db);
           return result;
         },

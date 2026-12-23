@@ -14,7 +14,7 @@ import { apiMessage } from "@/lib/api-message";
 import { won } from "@/lib/format";
 import { isAuthError, signOut } from "@/lib/session";
 
-const title = { roster: "명단", fee: "회비" };
+const title = { roster: "명단 안내", fee: "회비 납부 요청", paid: "입금확인 발송" };
 const reasons: Record<string, string> = {
   cancelled: "취소",
   linked: "명단 연결",
@@ -24,6 +24,7 @@ const reasons: Record<string, string> = {
   review: "확인 필요",
   missing: "조회 불가",
   paid: "미납 대상 아님",
+  unpaid: "결제 확인되지 않음",
   noinfo: "정보 부족",
 };
 
@@ -37,7 +38,7 @@ export function NoticeStatus({ kind, status }: { kind: Input["kind"]; status: st
         : "bg-violet-100 text-violet-900";
   return (
     <Text className={`rounded-full px-2 py-1 text-[13px] font-semibold ${style}`}>
-      {title[kind]} 안내{" "}
+      {title[kind]}{" "}
       {status === "sent" ? "발송됨" : status === "sending" ? "확인 중" : "발송 실패"}
     </Text>
   );
@@ -47,12 +48,14 @@ export function NoticeActions({
   seasonId,
   selected,
   filtered,
+  supportsPaidNotice = false,
   clear,
   refresh,
 }: {
   seasonId: string;
   selected: string[];
   filtered: boolean;
+  supportsPaidNotice?: boolean;
   clear: () => void;
   refresh: () => void;
 }) {
@@ -66,7 +69,8 @@ export function NoticeActions({
   const lock = useRef(false);
   const blocked = filtered && !selected.length;
   async function run(kind: Input["kind"], send = false) {
-    if (lock.current || (!send && blocked)) return;
+    if (lock.current || (!send && blocked) || (kind === "paid" && (!supportsPaidNotice || !selected.length))) return;
+    if (send && (!preview || !confirm || !preview.data.templateReady || !preview.data.recipients.length)) return;
     if (send && JSON.stringify(preview?.input.orderNos ?? []) !== JSON.stringify(selected)) {
       setPreview(null);
       setConfirm(false);
@@ -82,10 +86,10 @@ export function NoticeActions({
           ...preview.input,
           version: preview.data.version,
         });
-        setMessage(`${title[kind]} 안내 접수 ${result.sent}건 · 실패 ${result.failed}건`);
+        setMessage(`${title[kind]} 접수 ${result.sent}건 · 실패 ${result.failed}건`);
         Alert.alert(
           "안내 발송 결과",
-          `${title[kind]} 안내 접수 ${result.sent}건 · 실패 ${result.failed}건`,
+          `${title[kind]} 접수 ${result.sent}건 · 실패 ${result.failed}건`,
         );
         clear();
         toggle(false);
@@ -171,13 +175,21 @@ export function NoticeActions({
           </Button>
         ))}
       </View>
+      {selected.length ? (
+        <Button testID="send-paid-notice" variant="tinted" disabled={busy || !supportsPaidNotice} onPress={() => void run("paid")}>
+          {`입금확인 발송(${selected.length})`}
+        </Button>
+      ) : null}
+      {selected.length && !supportsPaidNotice ? (
+        <Text className="text-muted-foreground">입금확인 발송은 웹 서버 업데이트 후 사용할 수 있어요.</Text>
+      ) : null}
       {message || busy ? <Text className="text-primary">{message || "처리 중…"}</Text> : null}
       {preview ? (
         <Modal visible animationType="slide" onRequestClose={close}>
           <SafeAreaView style={{ flex: 1 }} className="bg-background">
             <View className="flex-1 gap-3 p-4">
               <Text className="text-xl font-bold text-foreground">
-                {title[preview.input.kind]} 안내 · {preview.input.orderNos ? "선택" : "전체"} 대상
+                {title[preview.input.kind]} · {preview.input.orderNos ? "선택" : "전체"} 대상
               </Text>
               <Text className="text-foreground">
                 발송 {preview.data.recipients.length}건 · 재발송 {preview.data.resendCount}건 포함 ·
@@ -186,7 +198,9 @@ export function NoticeActions({
               <Text className="text-muted-foreground">
                 {preview.input.kind === "fee"
                   ? "미납 주문별로 발송합니다."
-                  : "같은 번호에는 한 번만 발송합니다."}
+                  : preview.input.kind === "paid"
+                    ? "선택한 결제 완료 주문별로 발송합니다."
+                    : "같은 번호에는 한 번만 발송합니다."}
               </Text>
               <FlatList
                 className="flex-1"
@@ -205,6 +219,7 @@ export function NoticeActions({
                       <Text className="text-foreground">
                         {r.review ? "명단 확인 필요 · " : ""}
                         {r.manager} · {r.phone}
+                        {r.quantity !== undefined ? " · " + r.quantity + "명" : ""}
                         {r.amount !== null ? " · " + won(r.amount) : ""}
                       </Text>
                     )}
@@ -229,7 +244,7 @@ export function NoticeActions({
                     {busy
                       ? "발송 중…"
                       : confirm
-                        ? `${title[preview.input.kind]} 안내 ${preview.data.recipients.length}건 발송`
+                        ? `${title[preview.input.kind]} · ${preview.data.recipients.length}건 발송`
                         : "발송 전 최종 확인"}
                   </Button>
                 </>

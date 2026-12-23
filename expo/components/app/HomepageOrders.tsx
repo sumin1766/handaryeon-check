@@ -258,6 +258,7 @@ export function HomepageOrders({
               {item.group === "cancelled" ? null : <Badge tone={match.tone}>{match.label}</Badge>}
               <NoticeStatus kind="roster" status={item.rosterNotice} />
               <NoticeStatus kind="fee" status={item.feeNotice} />
+              {item.paidNotice ? <NoticeStatus kind="paid" status={item.paidNotice} /> : null}
             </View>
             {[item.denomination, item.region].filter(Boolean).length ? (
               <Text className="text-[13px] text-muted-foreground">
@@ -511,6 +512,7 @@ export function HomepageOrders({
             key={seasonId}
             seasonId={seasonId}
             selected={chosen}
+            supportsPaidNotice={data?.supportsPaidNotice === true}
             filtered
             clear={() => setSelected([])}
             refresh={() => void reload()}

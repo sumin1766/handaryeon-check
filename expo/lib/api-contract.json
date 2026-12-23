@@ -1471,6 +1471,9 @@
               }
             ]
           },
+          "supportsPaidNotice": {
+            "type": "boolean"
+          },
           "totals": {
             "type": "object",
             "properties": {
@@ -1660,6 +1663,16 @@
                   ]
                 },
                 "feeNotice": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "paidNotice": {
                   "anyOf": [
                     {
                       "type": "string"
@@ -2243,7 +2256,8 @@
             "type": "string",
             "enum": [
               "roster",
-              "fee"
+              "fee",
+              "paid"
             ]
           },
           "includeSent": {
@@ -2305,6 +2319,9 @@
                 },
                 "review": {
                   "type": "boolean"
+                },
+                "quantity": {
+                  "type": "number"
                 }
               },
               "required": [
@@ -2622,7 +2639,8 @@
             "type": "string",
             "enum": [
               "roster",
-              "fee"
+              "fee",
+              "paid"
             ]
           },
           "includeSent": {
@@ -3295,7 +3313,7 @@
     "src/routes/api/public/mobile-churches.$id.ts": "sha256:85c3b1e65038c44fdcc920a6270b61211d99abd5a8560938f4c830f5e3402a8d",
     "src/routes/api/public/mobile-churches.ts": "sha256:634356113b5a301209caaea456afd0aa9380f9b2eea530bd35ad3c93d10f9076",
     "src/routes/api/public/mobile-dashboard.ts": "sha256:4edb5dccf74de9f0b4241d852d691921fe042964417c80e7128bde0a3c75af1a",
-    "src/routes/api/public/mobile-homepage-orders.ts": "sha256:1838d78b63981160400651022b1dfc7978ab61d249322b3d841d543d5638f4d0",
+    "src/routes/api/public/mobile-homepage-orders.ts": "sha256:448af6884ec6298839e5f99fdece371bdf04c68838d186b901661a6d091fb716",
     "src/routes/api/public/mobile-lodgings.ts": "sha256:9a8b4fa8820d6d52b2072c5da65996348dcde2651dbc7a09b8a26b48ad0cc4d9",
     "src/routes/api/public/mobile-onsite.ts": "sha256:1de39af15e7cb12ec36634e725c87ce5e77e37b1636bd51444642576478c7977",
     "src/routes/api/public/mobile-order-tools.ts": "sha256:72d7f8ae239e0365c6feec9a282bf7cd941c79fa62fed78ab7fb9d1f4c8b9b29",

@@ -356,6 +356,7 @@ export function listChurches(): Promise<ListChurchesOutput> {
 export interface ListHomepageOrdersOutput {
   seasonId: string;
   syncedAt: string | null;
+  supportsPaidNotice?: boolean;
   totals: {
     lodging: {
       count: number;
@@ -399,6 +400,7 @@ export interface ListHomepageOrdersOutput {
     unpaid: boolean;
     rosterNotice: string | null;
     feeNotice: string | null;
+    paidNotice?: string | null;
     match: "linked" | "missing" | "review" | "__unknown__";
   }[];
 }
@@ -523,7 +525,7 @@ export function lookupCheckin(input: LookupCheckinInput): Promise<LookupCheckinO
 
 export interface PreviewHomepageNoticeInput {
   seasonId: string;
-  kind: "roster" | "fee";
+  kind: "roster" | "fee" | "paid";
   includeSent: boolean;
   /**
    * @minItems 1
@@ -541,6 +543,7 @@ export interface PreviewHomepageNoticeOutput {
     phone: string;
     amount: number | null;
     review: boolean;
+    quantity?: number;
   }[];
   excluded: {
     church: string;
@@ -633,7 +636,7 @@ export function searchAttendees(input: SearchAttendeesInput): Promise<SearchAtte
 
 export interface SendHomepageNoticeInput {
   seasonId: string;
-  kind: "roster" | "fee";
+  kind: "roster" | "fee" | "paid";
   includeSent: boolean;
   /**
    * @minItems 1
