@@ -1,6 +1,6 @@
 import { CampBackground } from "@/components/app/CampBackground";
 import { router } from "expo-router";
-import { Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, Text as NativeText, View } from "react-native";
 
 import { Badge, Group, Divider, LoadFailed, Notice, ScreenTitle, SectionTitle, Icon } from "@/components/app/parts";
 import { Meter } from "@/components/native";
@@ -92,7 +92,7 @@ function Homepage({ stats }: { stats: NonNullable<GetDashboardOutput["homepage"]
           {[stats.external, stats.segye].map((value, i) => (
             <View key={i} className="flex-row items-center gap-1">
               <Text numberOfLines={1} adjustsFontSizeToFit className="text-[13px] text-foreground">{i ? "세계로" : "세계로 제외"}</Text>
-              <Text numberOfLines={1} adjustsFontSizeToFit className="flex-1 text-right text-[28px] font-bold" style={{color: i ? "#59850e" : "#563c98"}}>{value.toLocaleString("ko-KR")}<Text className="text-[19px]">명</Text></Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit className="flex-1 text-right text-[28px] font-bold" style={{color: i ? "#59850e" : "#563c98"}}>{value.toLocaleString("ko-KR")}<NativeText style={{ fontSize: 19 }}>명</NativeText></Text>
             </View>
           ))}
         </View>
