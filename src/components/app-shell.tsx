@@ -62,7 +62,7 @@ const TABS = [
 
 /** Map of route path → allowed roles. Used by per-route guards. */
 export const PAGE_ACCESS: Record<string, RoleSet> = Object.fromEntries(
-  TABS.map((t) => [t.to, t.roles]),
+  [...TABS.map((t) => [t.to, t.roles]), ["/notification-history", ADMIN]],
 );
 
 export function roleAllowed(role: AuthRole | null, path: string): boolean {

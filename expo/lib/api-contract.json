@@ -1847,6 +1847,151 @@
       }
     },
     {
+      "name": "listNotificationHistory",
+      "method": "GET",
+      "path": "/api/public/mobile-notification-history",
+      "file": "src/routes/api/public/mobile-notification-history.ts",
+      "public": false,
+      "input": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "seasonId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "all",
+              "registration_confirmed",
+              "roster_reminder",
+              "checkin_notice",
+              "fee_reminder",
+              "fee_paid"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "all",
+              "web",
+              "mobile",
+              "unknown"
+            ]
+          },
+          "cursor": {
+            "type": "string",
+            "maxLength": 240,
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z\\|[a-z0-9:_-]+$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "registration_confirmed",
+                    "roster_reminder",
+                    "checkin_notice",
+                    "fee_reminder",
+                    "fee_paid"
+                  ]
+                },
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "web",
+                    "mobile",
+                    "unknown"
+                  ]
+                },
+                "occurredAt": {
+                  "type": "string"
+                },
+                "churchName": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "recipientMasked": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "accepted",
+                    "delivered",
+                    "failed",
+                    "unknown"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "type",
+                "source",
+                "occurredAt",
+                "churchName",
+                "recipientMasked",
+                "status"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "checkinAvailability": {
+            "type": "string",
+            "enum": [
+              "available",
+              "unconfigured",
+              "unavailable"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor",
+          "checkinAvailability"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "listOnsiteChurches",
       "method": "GET",
       "path": "/api/public/mobile-onsite",
@@ -3287,7 +3432,7 @@
     "expo/lib/lovable-api-version.ts": "sha256:bbc28bb4d07a1e7199dd69f190bbfaac8cdd318c897aebaf1647153f5536ce16",
     "src/integrations/supabase/client.server.ts": "sha256:f3b4c85383ade973fa5f5cb21e913beda4ac0d7205c536c53bc58e7f831dc580",
     "src/lib/api-auth.server.ts": "sha256:d021271dc0a50f3a082f494753c2dd8256bb6a0cfd2b501dc6c5830a55d4ea14",
-    "src/lib/api-route.ts": "sha256:329612f84a59df70d8ffd91640bb35d99fb8adaab52d1a785ce5b2f804d4ad9c",
+    "src/lib/api-route.ts": "sha256:b4ee31f860e778e2f9914f30f40faa21898c974687f7c4f7a508036bed3870a3",
     "src/lib/change-diff.ts": "sha256:74a5c7bd9fadff067459c3a806f7c535f735d7b1538ac3f2e49e8da46190e66b",
     "src/lib/homepage-stats.ts": "sha256:56e6e62cec6ce4cb7382c6468a7b7d894d23a12631c5cd036d905a6cc1a4cb2d",
     "src/lib/imweb-orders.server.ts": "sha256:bf4705b223b508f14a4cefa10b5c2540c419de2e63400a715f9a5f32d874a019",
@@ -3296,6 +3441,8 @@
     "src/lib/member-categories.ts": "sha256:d73e88681da3607804cf6140fe3c70a376056435d6cc3a38d78b64eb2b37c49f",
     "src/lib/mobile-api.server.ts": "sha256:95411ece0f8baaf573fbf8c8a457b0364a13fbce2f4219a15dd8e8701aa1a00f",
     "src/lib/mobile-quick.server.ts": "sha256:0af2b7221af4f4137009335b2e76a21a10342bab2b39dd086136d6cafe64431c",
+    "src/lib/notification-history.server.ts": "sha256:de271c1aed8d4952809d4538319d0e4a6a5d3e963162029497018778db67e8e4",
+    "src/lib/notification-history.ts": "sha256:97cdba3ecf26f846529f96ce21810ac09078dc1369f0ea70a05c3e81430c92ff",
     "src/lib/phone-format.ts": "sha256:e29e3937139d592c3a414af4a1b47afbb1d351d3ca74893a71074d40f79e2a08",
     "src/lib/pre-registration-admin-list.server.ts": "sha256:89ecc7ac05e47dfb2f23a2e1029b164e185b189d6f69f2586edff16e524bf757",
     "src/lib/pre-registration-basic-info.ts": "sha256:f44e58c6dd150f880680cfde52169e7a5469fe1707d1c990467c51597fb8942d",
@@ -3315,6 +3462,7 @@
     "src/routes/api/public/mobile-dashboard.ts": "sha256:4edb5dccf74de9f0b4241d852d691921fe042964417c80e7128bde0a3c75af1a",
     "src/routes/api/public/mobile-homepage-orders.ts": "sha256:448af6884ec6298839e5f99fdece371bdf04c68838d186b901661a6d091fb716",
     "src/routes/api/public/mobile-lodgings.ts": "sha256:9a8b4fa8820d6d52b2072c5da65996348dcde2651dbc7a09b8a26b48ad0cc4d9",
+    "src/routes/api/public/mobile-notification-history.ts": "sha256:04ff77addb119f250f999585fc021eb8f84345c840f3c93c59c843ce84f4dd01",
     "src/routes/api/public/mobile-onsite.ts": "sha256:1de39af15e7cb12ec36634e725c87ce5e77e37b1636bd51444642576478c7977",
     "src/routes/api/public/mobile-order-tools.ts": "sha256:72d7f8ae239e0365c6feec9a282bf7cd941c79fa62fed78ab7fb9d1f4c8b9b29",
     "src/routes/api/public/mobile-places.ts": "sha256:b1f1df2a90a1307db2640412a02fae5fb5fe2478ce65b215929ee17433eba6c8",

@@ -333,6 +333,12 @@ export function HomepageOrders({
         ListHeaderComponent={
           <View className="gap-item pb-item">
             {header}
+            {admin ? (
+              <Button variant="tinted" testID="open-notification-history"
+                onPress={() => router.push({ pathname: "/notification-history", params: seasonId ? { seasonId } : {} })}>
+                알림톡 발송 내역
+              </Button>
+            ) : null}
             {failed ? <LoadFailed what="홈페이지 신청" onRetry={() => void reload()} /> : null}
             {loading && !data ? <SkeletonRows /> : null}
             {data ? (

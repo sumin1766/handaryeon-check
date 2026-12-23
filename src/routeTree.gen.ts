@@ -20,6 +20,7 @@ import { Route as IntakeSheetRouteImport } from './routes/intake-sheet'
 import { Route as LodgingsRouteImport } from './routes/lodgings'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as NametagsRouteImport } from './routes/nametags'
+import { Route as NotificationHistoryRouteImport } from './routes/notification-history'
 import { Route as OnsiteRouteImport } from './routes/onsite'
 import { Route as PlacesRouteImport } from './routes/places'
 import { Route as PreRegistrationRouteImport } from './routes/pre-registration'
@@ -43,6 +44,7 @@ import { Route as ApiPublicMobileChurchesRouteImport } from './routes/api/public
 import { Route as ApiPublicMobileDashboardRouteImport } from './routes/api/public/mobile-dashboard'
 import { Route as ApiPublicMobileHomepageOrdersRouteImport } from './routes/api/public/mobile-homepage-orders'
 import { Route as ApiPublicMobileLodgingsRouteImport } from './routes/api/public/mobile-lodgings'
+import { Route as ApiPublicMobileNotificationHistoryRouteImport } from './routes/api/public/mobile-notification-history'
 import { Route as ApiPublicMobileOnsiteRouteImport } from './routes/api/public/mobile-onsite'
 import { Route as ApiPublicMobileOrderToolsRouteImport } from './routes/api/public/mobile-order-tools'
 import { Route as ApiPublicMobilePlacesRouteImport } from './routes/api/public/mobile-places'
@@ -108,6 +110,11 @@ const McpRoute = McpRouteImport.update({
 const NametagsRoute = NametagsRouteImport.update({
   id: '/nametags',
   path: '/nametags',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NotificationHistoryRoute = NotificationHistoryRouteImport.update({
+  id: '/notification-history',
+  path: '/notification-history',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OnsiteRoute = OnsiteRouteImport.update({
@@ -231,6 +238,12 @@ const ApiPublicMobileLodgingsRoute = ApiPublicMobileLodgingsRouteImport.update({
   path: '/api/public/mobile-lodgings',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicMobileNotificationHistoryRoute =
+  ApiPublicMobileNotificationHistoryRouteImport.update({
+    id: '/api/public/mobile-notification-history',
+    path: '/api/public/mobile-notification-history',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicMobileOnsiteRoute = ApiPublicMobileOnsiteRouteImport.update({
   id: '/api/public/mobile-onsite',
   path: '/api/public/mobile-onsite',
@@ -306,6 +319,7 @@ export interface FileRoutesByFullPath {
   '/lodgings': typeof LodgingsRoute
   '/mcp': typeof McpRoute
   '/nametags': typeof NametagsRoute
+  '/notification-history': typeof NotificationHistoryRoute
   '/onsite': typeof OnsiteRoute
   '/places': typeof PlacesRoute
   '/pre-registration': typeof PreRegistrationRoute
@@ -329,6 +343,7 @@ export interface FileRoutesByFullPath {
   '/api/public/mobile-dashboard': typeof ApiPublicMobileDashboardRoute
   '/api/public/mobile-homepage-orders': typeof ApiPublicMobileHomepageOrdersRoute
   '/api/public/mobile-lodgings': typeof ApiPublicMobileLodgingsRoute
+  '/api/public/mobile-notification-history': typeof ApiPublicMobileNotificationHistoryRoute
   '/api/public/mobile-onsite': typeof ApiPublicMobileOnsiteRoute
   '/api/public/mobile-order-tools': typeof ApiPublicMobileOrderToolsRoute
   '/api/public/mobile-places': typeof ApiPublicMobilePlacesRoute
@@ -353,6 +368,7 @@ export interface FileRoutesByTo {
   '/lodgings': typeof LodgingsRoute
   '/mcp': typeof McpRoute
   '/nametags': typeof NametagsRoute
+  '/notification-history': typeof NotificationHistoryRoute
   '/onsite': typeof OnsiteRoute
   '/places': typeof PlacesRoute
   '/pre-registration': typeof PreRegistrationRoute
@@ -376,6 +392,7 @@ export interface FileRoutesByTo {
   '/api/public/mobile-dashboard': typeof ApiPublicMobileDashboardRoute
   '/api/public/mobile-homepage-orders': typeof ApiPublicMobileHomepageOrdersRoute
   '/api/public/mobile-lodgings': typeof ApiPublicMobileLodgingsRoute
+  '/api/public/mobile-notification-history': typeof ApiPublicMobileNotificationHistoryRoute
   '/api/public/mobile-onsite': typeof ApiPublicMobileOnsiteRoute
   '/api/public/mobile-order-tools': typeof ApiPublicMobileOrderToolsRoute
   '/api/public/mobile-places': typeof ApiPublicMobilePlacesRoute
@@ -401,6 +418,7 @@ export interface FileRoutesById {
   '/lodgings': typeof LodgingsRoute
   '/mcp': typeof McpRoute
   '/nametags': typeof NametagsRoute
+  '/notification-history': typeof NotificationHistoryRoute
   '/onsite': typeof OnsiteRoute
   '/places': typeof PlacesRoute
   '/pre-registration': typeof PreRegistrationRoute
@@ -424,6 +442,7 @@ export interface FileRoutesById {
   '/api/public/mobile-dashboard': typeof ApiPublicMobileDashboardRoute
   '/api/public/mobile-homepage-orders': typeof ApiPublicMobileHomepageOrdersRoute
   '/api/public/mobile-lodgings': typeof ApiPublicMobileLodgingsRoute
+  '/api/public/mobile-notification-history': typeof ApiPublicMobileNotificationHistoryRoute
   '/api/public/mobile-onsite': typeof ApiPublicMobileOnsiteRoute
   '/api/public/mobile-order-tools': typeof ApiPublicMobileOrderToolsRoute
   '/api/public/mobile-places': typeof ApiPublicMobilePlacesRoute
@@ -450,6 +469,7 @@ export interface FileRouteTypes {
     | '/lodgings'
     | '/mcp'
     | '/nametags'
+    | '/notification-history'
     | '/onsite'
     | '/places'
     | '/pre-registration'
@@ -473,6 +493,7 @@ export interface FileRouteTypes {
     | '/api/public/mobile-dashboard'
     | '/api/public/mobile-homepage-orders'
     | '/api/public/mobile-lodgings'
+    | '/api/public/mobile-notification-history'
     | '/api/public/mobile-onsite'
     | '/api/public/mobile-order-tools'
     | '/api/public/mobile-places'
@@ -497,6 +518,7 @@ export interface FileRouteTypes {
     | '/lodgings'
     | '/mcp'
     | '/nametags'
+    | '/notification-history'
     | '/onsite'
     | '/places'
     | '/pre-registration'
@@ -520,6 +542,7 @@ export interface FileRouteTypes {
     | '/api/public/mobile-dashboard'
     | '/api/public/mobile-homepage-orders'
     | '/api/public/mobile-lodgings'
+    | '/api/public/mobile-notification-history'
     | '/api/public/mobile-onsite'
     | '/api/public/mobile-order-tools'
     | '/api/public/mobile-places'
@@ -544,6 +567,7 @@ export interface FileRouteTypes {
     | '/lodgings'
     | '/mcp'
     | '/nametags'
+    | '/notification-history'
     | '/onsite'
     | '/places'
     | '/pre-registration'
@@ -567,6 +591,7 @@ export interface FileRouteTypes {
     | '/api/public/mobile-dashboard'
     | '/api/public/mobile-homepage-orders'
     | '/api/public/mobile-lodgings'
+    | '/api/public/mobile-notification-history'
     | '/api/public/mobile-onsite'
     | '/api/public/mobile-order-tools'
     | '/api/public/mobile-places'
@@ -592,6 +617,7 @@ export interface RootRouteChildren {
   LodgingsRoute: typeof LodgingsRoute
   McpRoute: typeof McpRoute
   NametagsRoute: typeof NametagsRoute
+  NotificationHistoryRoute: typeof NotificationHistoryRoute
   OnsiteRoute: typeof OnsiteRoute
   PlacesRoute: typeof PlacesRoute
   PreRegistrationRoute: typeof PreRegistrationRoute
@@ -615,6 +641,7 @@ export interface RootRouteChildren {
   ApiPublicMobileDashboardRoute: typeof ApiPublicMobileDashboardRoute
   ApiPublicMobileHomepageOrdersRoute: typeof ApiPublicMobileHomepageOrdersRoute
   ApiPublicMobileLodgingsRoute: typeof ApiPublicMobileLodgingsRoute
+  ApiPublicMobileNotificationHistoryRoute: typeof ApiPublicMobileNotificationHistoryRoute
   ApiPublicMobileOnsiteRoute: typeof ApiPublicMobileOnsiteRoute
   ApiPublicMobileOrderToolsRoute: typeof ApiPublicMobileOrderToolsRoute
   ApiPublicMobilePlacesRoute: typeof ApiPublicMobilePlacesRoute
@@ -703,6 +730,13 @@ declare module '@tanstack/react-router' {
       path: '/nametags'
       fullPath: '/nametags'
       preLoaderRoute: typeof NametagsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/notification-history': {
+      id: '/notification-history'
+      path: '/notification-history'
+      fullPath: '/notification-history'
+      preLoaderRoute: typeof NotificationHistoryRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/onsite': {
@@ -866,6 +900,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicMobileLodgingsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/mobile-notification-history': {
+      id: '/api/public/mobile-notification-history'
+      path: '/api/public/mobile-notification-history'
+      fullPath: '/api/public/mobile-notification-history'
+      preLoaderRoute: typeof ApiPublicMobileNotificationHistoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/mobile-onsite': {
       id: '/api/public/mobile-onsite'
       path: '/api/public/mobile-onsite'
@@ -987,6 +1028,7 @@ const rootRouteChildren: RootRouteChildren = {
   LodgingsRoute: LodgingsRoute,
   McpRoute: McpRoute,
   NametagsRoute: NametagsRoute,
+  NotificationHistoryRoute: NotificationHistoryRoute,
   OnsiteRoute: OnsiteRoute,
   PlacesRoute: PlacesRoute,
   PreRegistrationRoute: PreRegistrationRoute,
@@ -1011,6 +1053,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicMobileDashboardRoute: ApiPublicMobileDashboardRoute,
   ApiPublicMobileHomepageOrdersRoute: ApiPublicMobileHomepageOrdersRoute,
   ApiPublicMobileLodgingsRoute: ApiPublicMobileLodgingsRoute,
+  ApiPublicMobileNotificationHistoryRoute:
+    ApiPublicMobileNotificationHistoryRoute,
   ApiPublicMobileOnsiteRoute: ApiPublicMobileOnsiteRoute,
   ApiPublicMobileOrderToolsRoute: ApiPublicMobileOrderToolsRoute,
   ApiPublicMobilePlacesRoute: ApiPublicMobilePlacesRoute,

@@ -63,6 +63,9 @@ function AppStack() {
   return (
     <Stack screenOptions={{ headerShown: false, ...platformStackOptions }}>
       <Stack.Screen name="(tabs)" />
+      <Stack.Protected guard={session?.role === "admin"}>
+        <Stack.Screen name="notification-history" />
+      </Stack.Protected>
       <Stack.Protected guard={session?.role === "admin" || session?.role === "staff"}>
         <Stack.Screen name="orders" />
         <Stack.Screen name="order-tools" />

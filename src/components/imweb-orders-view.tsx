@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { Card } from "./ui/card";
 import { Button } from "./ui/button";
@@ -321,7 +322,10 @@ export function ImwebOrdersView(props: OrdersViewProps) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">홈페이지 신청 관리</h1>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {props.admin && <Button asChild variant="outline" size="sm">
+            <Link to="/notification-history">알림톡 발송 내역</Link>
+          </Button>}
           <span className="text-xs text-muted-foreground">
             마지막 동기화 {props.syncedAt ? formatKst(props.syncedAt) : "-"}
           </span>

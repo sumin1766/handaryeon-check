@@ -434,6 +434,29 @@ export function listLodgings(): Promise<ListLodgingsOutput> {
   return api.get<ListLodgingsOutput>(`/api/public/mobile-lodgings`).then((data) => _knownEnums(data, {"props":{"unassigned":{"items":{"props":{"gender":{"enum":["M","F"]}}}}}}) as ListLodgingsOutput);
 }
 
+export interface ListNotificationHistoryInput {
+  seasonId?: string;
+  type?: "all" | "registration_confirmed" | "roster_reminder" | "checkin_notice" | "fee_reminder" | "fee_paid";
+  source?: "all" | "web" | "mobile" | "unknown";
+  cursor?: string;
+}
+export interface ListNotificationHistoryOutput {
+  items: {
+    id: string;
+    type: "registration_confirmed" | "roster_reminder" | "checkin_notice" | "fee_reminder" | "fee_paid" | "__unknown__";
+    source: "web" | "mobile" | "unknown" | "__unknown__";
+    occurredAt: string;
+    churchName: string | null;
+    recipientMasked: string | null;
+    status: "accepted" | "delivered" | "failed" | "unknown" | "__unknown__";
+  }[];
+  nextCursor: string | null;
+  checkinAvailability: "available" | "unconfigured" | "unavailable" | "__unknown__";
+}
+export function listNotificationHistory(input: ListNotificationHistoryInput = {}): Promise<ListNotificationHistoryOutput> {
+  return api.get<ListNotificationHistoryOutput>(`/api/public/mobile-notification-history` + "?input=" + encodeURIComponent(JSON.stringify(input))).then((data) => _knownEnums(data, {"props":{"items":{"items":{"props":{"type":{"enum":["registration_confirmed","roster_reminder","checkin_notice","fee_reminder","fee_paid"]},"source":{"enum":["web","mobile","unknown"]},"status":{"enum":["accepted","delivered","failed","unknown"]}}}},"checkinAvailability":{"enum":["available","unconfigured","unavailable"]}}}) as ListNotificationHistoryOutput);
+}
+
 export interface ListOnsiteChurchesOutput {
   churches: {
     id: string;

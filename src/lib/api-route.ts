@@ -26,6 +26,7 @@ export interface ApiOperation<
   // The phone client's function name; renaming it breaks installed builds.
   name: string;
   summary?: string;
+  cacheControl?: "private, no-store";
   // An object schema. Path params ($id) are merged in as the URL's strings; GET and DELETE send the rest as ?input=<json>.
   input?: I;
   output: O;
@@ -280,7 +281,8 @@ function respond(entry: ApiOperationEntry, cors: Record<string, string>) {
   const inputs: z.ZodType[] = [];
   older.forEach((previous, i) => inputs.push(previous.input ?? inputs[i - 1] ?? currentInput));
   return async ({ request, params }: { request: Request; params?: unknown }): Promise<Response> => {
-    const json = (body: unknown, status = 200) => Response.json(body, { status, headers: cors });
+    const json = (body: unknown, status = 200) => Response.json(body, { status, headers:
+      operation.cacheControl ? { ...cors, "Cache-Control": operation.cacheControl } : cors });
     const mismatch = (what: string, issues: unknown) => {
       console.error(`[api] ${operation.name}: ${what} does not match its schema`, issues);
       return json({ error: "Internal error" }, 500);
