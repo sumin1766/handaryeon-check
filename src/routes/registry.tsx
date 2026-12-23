@@ -475,6 +475,9 @@ function ChurchDialog({
   const qc = useQueryClient();
   const [name, setName] = useState(church.name ?? "");
   const [denom, setDenom] = useState(church.denomination ?? "");
+  // For this church only, preserve the legacy field used by the dashboard for departments.
+  const isSegero = (value: string) => value.trim().replace(/\s+/g, "") === "세계로교회";
+  const departmentField = isSegero(name);
   const [contact, setContact] = useState(church.contact_name ?? "");
   const [phone, setPhone] = useState(church.phone ?? "");
   const [memo, setMemo] = useState(church.memo ?? "");
@@ -517,7 +520,7 @@ function ChurchDialog({
       if (!name.trim()) throw new Error("교회명 필수");
       const { error: eU } = await sdb.from("churches").update({
         name: name.trim(),
-        denomination: denom || null,
+        denomination: (departmentField ? denom.trim() : denom) || null,
         contact_name: contact || null,
         phone: phone || null,
         memo: memo || null,
@@ -632,7 +635,7 @@ function ChurchDialog({
         {!editing ? (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
             <div><div className="text-xs text-muted-foreground">교회명</div><div className="break-words">{church.name || "-"}</div></div>
-            <div><div className="text-xs text-muted-foreground">교단</div><div className="break-words">{church.denomination || "-"}</div></div>
+            <div><div className="text-xs text-muted-foreground">{isSegero(church.name ?? "") ? "교육부서" : "교단"}</div><div className="break-words">{church.denomination || "-"}</div></div>
             <div>
               <div className="text-xs text-muted-foreground">담당자{primaryManager ? " (대표)" : ""}</div>
               <div className="break-words">{(primaryManager ? primaryManager.name : church.contact_name) || "-"}</div>
@@ -662,8 +665,24 @@ function ChurchDialog({
             <Input value={name} onChange={(e) => setName(e.target.value)} disabled={!canEdit} />
           </div>
           <div>
-            <Label className="text-xs">교단</Label>
-            <DenominationSelect value={denom} onChange={setDenom} />
+            {departmentField ? (
+              <>
+                <Label className="text-xs" htmlFor="registry-education-department">교육부서</Label>
+                <Input
+                  id="registry-education-department"
+                  value={denom}
+                  onChange={(event) => setDenom(event.target.value)}
+                  placeholder="예: 중등부, 고등부, 1청년회"
+                  disabled={!canEdit}
+                />
+                <p className="mt-1 text-xs text-muted-foreground">부서가 없으면 비워 두세요.</p>
+              </>
+            ) : (
+              <>
+                <Label className="text-xs">교단</Label>
+                <DenominationSelect value={denom} onChange={setDenom} />
+              </>
+            )}
           </div>
           <div>
             <Label className="text-xs">담당자{primaryManager ? " (대표)" : ""}</Label>

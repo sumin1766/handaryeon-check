@@ -756,7 +756,7 @@ function DetailDialog({
               <div>제출: {formatKst(reg.created_at)}</div>
               <div>수정: {formatKst(reg.updated_at)}</div>
             </div>
-            <div><BasicInfoEditButton password={password} reg={reg} disabled={confirming || sending} /></div>
+            <div><BasicInfoEditButton password={password} reg={reg} disabled={confirming || sending} enableSegeroDepartments /></div>
             <HandoverNotePanel seasonId={seasonId} regs={[{ id: reg.id, managerName: reg.manager_name }]} />
 
             <Card className="p-3 text-sm">

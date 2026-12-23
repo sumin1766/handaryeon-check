@@ -19,7 +19,14 @@ type Reg = {
   members: { id: string; name: string; phone: string | null }[];
 };
 
-export function BasicInfoEditButton({ password, reg, disabled, label = "기본 정보 수정" }: { password: string; reg: Reg; disabled?: boolean; label?: string }) {
+const SEGERO_DEPARTMENTS: readonly string[] = [
+  "중등부", "고등부", "3청년회", "2청년회", "1청년회", "바른청년", "성도",
+];
+const isSegeroChurch = (name: string) => name.trim().replace(/\s+/g, "") === "세계로교회";
+
+export function BasicInfoEditButton({ password, reg, disabled, label = "기본 정보 수정", enableSegeroDepartments = false }: {
+  password: string; reg: Reg; disabled?: boolean; label?: string; enableSegeroDepartments?: boolean;
+}) {
   const qc = useQueryClient();
   const save = useServerFn(updatePreRegistrationBasicInfo);
   const [open, setOpen] = useState(false);
@@ -36,7 +43,9 @@ export function BasicInfoEditButton({ password, reg, disabled, label = "기본 �
   const toReview = () => {
     try {
       const next = normalizeBasicInfo(f);
-      const lines = basicInfoDiff(before, next);
+      const lines = basicInfoDiff(before, next).map((line) =>
+        showDepartments && line.startsWith("교단:") ? line.replace(/^교단:/, "교육부서 · 성도:") : line,
+      );
       if (!lines.length) { setError("변경된 내용이 없습니다."); return; }
       setError(null);
       setReview({ next, lines, phoneChanged: before.manager_phone.replace(/\D/g, "") !== next.manager_phone });
@@ -60,6 +69,8 @@ export function BasicInfoEditButton({ password, reg, disabled, label = "기본 �
     } finally { setSaving(false); }
   };
   const pickable = reg.members.filter((m) => m.name.trim());
+  const showDepartments = enableSegeroDepartments && isSegeroChurch(reg.church_name) && isSegeroChurch(f.churchName);
+  const legacyDepartment = f.denomination && !SEGERO_DEPARTMENTS.includes(f.denomination) ? f.denomination : null;
 
   return (
     <>
@@ -71,8 +82,28 @@ export function BasicInfoEditButton({ password, reg, disabled, label = "기본 �
             <div className="space-y-3">
               <div className="space-y-1"><Label htmlFor="bi-church">교회명</Label>
                 <Input id="bi-church" value={f.churchName} onChange={(e) => setF({ ...f, churchName: e.target.value })} /></div>
-              <div className="space-y-1"><Label>교단명</Label>
-                <DenominationSelect value={f.denomination} onChange={(v) => setF({ ...f, denomination: v })} /></div>
+              <div className="space-y-1">
+                {showDepartments ? (
+                  <>
+                    <Label htmlFor="bi-department">교육부서 · 성도</Label>
+                    <Select value={`value:${f.denomination}`} onValueChange={(v) => setF({ ...f, denomination: v.slice(6) })}>
+                      <SelectTrigger id="bi-department"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="value:">미지정</SelectItem>
+                        {legacyDepartment && <SelectItem value={`value:${legacyDepartment}`} disabled>{legacyDepartment} (기존 값)</SelectItem>}
+                        {SEGERO_DEPARTMENTS.map((department) => (
+                          <SelectItem key={department} value={`value:${department}`}>{department}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </>
+                ) : (
+                  <>
+                    <Label>교단명</Label>
+                    <DenominationSelect value={f.denomination} onChange={(v) => setF({ ...f, denomination: v })} />
+                  </>
+                )}
+              </div>
               <div className="space-y-1">
                 <div className="flex items-center justify-between gap-2">
                   <Label htmlFor="bi-manager">담당자명</Label>

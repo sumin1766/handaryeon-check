@@ -301,8 +301,8 @@ function DashboardPage() {
             </Button>
           </header>
           {showHomepage && (
-            <section className="space-y-3">
-              <h2 className="lumina-section-title font-bold">홈페이지 접수 현황</h2>
+            <section>
+              <h2 className="lumina-section-title font-semibold mb-5">홈페이지 접수 현황</h2>
               {stats && (
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
                   {([
@@ -310,29 +310,30 @@ function DashboardPage() {
                     ["숙박 인원", stats.lodging, stats.lodgingChurches],
                     ["비숙박 인원", stats.nonLodging, stats.nonLodgingChurches],
                   ] as const).map(([label, people, churches], i) => (
-                    <div key={label} className="lumina-glass rounded-2xl p-3 sm:p-5 space-y-1">
-                      <p className="lumina-muted text-sm sm:text-base">{label}</p>
-                      {i > 0 && stats.unclassified > 0 ? <p>집계 중</p> : <>
-                        <p className={i ? "font-bold text-3xl sm:text-4xl" : "text-primary font-bold text-3xl sm:text-4xl"}>
-                          {num(people)}<span className="ml-1 text-base">명</span>
-                        </p>
-                        <p className="lumina-muted text-sm sm:text-base">{num(churches)}개 교회</p>
-                      </>}
-                    </div>
+                    <Kpi
+                      key={label}
+                      label={label}
+                      value={i > 0 && stats.unclassified > 0 ? null : people}
+                      unit="명"
+                      accent={i === 0}
+                      detail={i > 0 && stats.unclassified > 0 ? undefined : `${num(churches)}개 교회`}
+                    />
                   ))}
-                  <div className="lumina-glass rounded-2xl p-3 sm:p-5 flex flex-col justify-center gap-2">
-                    {[stats.external, stats.segye].map((value, i) => (
-                      <div key={i} className="flex flex-wrap items-center justify-between text-xs sm:text-base gap-1">
-                        {i ? "세계로" : "세계로 제외"}
-                        <strong className={i ? "text-lg sm:text-2xl text-[#59850e] dark:text-[#bef264]" : "text-lg sm:text-2xl text-primary"}>
-                          {num(value)}<span className="ml-1 text-sm">명</span>
-                        </strong>
-                      </div>
-                    ))}
-                  </div>
+                  <KpiCard>
+                    <div className="flex h-full flex-col justify-center gap-2">
+                      {[stats.external, stats.segye].map((value, i) => (
+                        <div key={i} className="flex items-baseline justify-between gap-1">
+                          <span className="lumina-muted text-xs sm:text-sm font-medium">{i ? "세계로" : "세계로 제외"}</span>
+                          <strong className={`whitespace-nowrap tabular-nums text-lg sm:text-2xl ${i ? "text-[#59850e] dark:text-[#bef264]" : "lumina-accent"}`}>
+                            {num(value)}<span className="ml-1 text-xs font-medium">명</span>
+                          </strong>
+                        </div>
+                      ))}
+                    </div>
+                  </KpiCard>
                 </div>
               )}
-              <p className="lumina-muted text-sm" role="status">
+              <p className="lumina-muted mt-3 text-sm" role="status">
                 {home.isError ? "홈페이지 접수 현황을 갱신하지 못했습니다. 새로고침해 주세요." : stats ? "취소 제외 · 같은 교회는 전체에서 한 번, 숙박 유형별로 각각 집계" : "집계 중…"}
               </p>
             </section>
@@ -345,20 +346,31 @@ function DashboardPage() {
   );
 }
 
-function Kpi({ label, value, unit, accent }: { label: string; value: number; unit: string; accent?: boolean }) {
+function KpiCard({ children }: { children: React.ReactNode }) {
+  return <div className="lumina-glass p-4 sm:p-7 overflow-hidden">{children}</div>;
+}
+
+function Kpi({ label, value, unit, accent, detail }: {
+  label: string; value: number | null; unit: string; accent?: boolean; detail?: string;
+}) {
   return (
-    <div className="lumina-glass p-4 sm:p-7 overflow-hidden">
-      <div className="text-xs sm:text-sm lumina-muted font-medium truncate">{label}</div>
-      <div className="mt-2 sm:mt-3 flex items-baseline gap-1.5 sm:gap-2 flex-nowrap min-w-0">
-        <span
-          className={`${accent ? "lumina-accent" : "lumina-num"} lumina-kpi-num whitespace-nowrap`}
-          style={{ fontWeight: 700, letterSpacing: "-0.03em", lineHeight: 1, fontVariantNumeric: "tabular-nums" }}
-        >
-          {num(value)}
-        </span>
-        <span className="lumina-muted whitespace-nowrap shrink-0" style={{ fontSize: "14px" }}>{unit}</span>
+    <KpiCard>
+      <div className="flex items-baseline justify-between gap-1">
+        <div className="text-xs sm:text-sm lumina-muted font-medium truncate">{label}</div>
+        {detail && <span className="lumina-muted shrink-0 whitespace-nowrap text-[10px] sm:text-xs">{detail}</span>}
       </div>
-    </div>
+      <div className="mt-2 sm:mt-3 flex items-baseline gap-1.5 sm:gap-2 flex-nowrap min-w-0">
+        {value === null ? <span className="lumina-kpi-num leading-none"><span className="text-base font-semibold">집계 중</span></span> : <>
+          <span
+            className={`${accent ? "lumina-accent" : "lumina-num"} lumina-kpi-num whitespace-nowrap`}
+            style={{ fontWeight: 700, letterSpacing: "-0.03em", lineHeight: 1, fontVariantNumeric: "tabular-nums" }}
+          >
+            {num(value)}
+          </span>
+          <span className="lumina-muted whitespace-nowrap shrink-0" style={{ fontSize: "14px" }}>{unit}</span>
+        </>}
+      </div>
+    </KpiCard>
   );
 }
 
