@@ -92,7 +92,7 @@ function Homepage({ stats }: { stats: NonNullable<GetDashboardOutput["homepage"]
           {[stats.external, stats.segye].map((value, i) => (
             <View key={i} className="flex-row items-center gap-1">
               <Text numberOfLines={1} adjustsFontSizeToFit className="text-[13px] text-foreground">{i ? "세계로" : "세계로 제외"}</Text>
-              <Text numberOfLines={1} adjustsFontSizeToFit className="flex-1 text-right text-[19px] font-bold" style={{color: i ? "#59850e" : "#563c98"}}>{value.toLocaleString("ko-KR")}명</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit className="flex-1 text-right text-[28px] font-bold" style={{color: i ? "#59850e" : "#563c98"}}>{value.toLocaleString("ko-KR")}<Text className="text-[19px]">명</Text></Text>
             </View>
           ))}
         </View>
