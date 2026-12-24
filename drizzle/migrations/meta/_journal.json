@@ -162,6 +162,13 @@
       "when": 1797921212145,
       "tag": "0022_imweb_fee_paid_attempts",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798123603436,
+      "tag": "0023_stop_camp_order_schedule",
+      "breakpoints": true
     }
   ]
 }

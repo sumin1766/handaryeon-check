@@ -1,10 +1,8 @@
-import { useEffect, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { notifyDataChanged } from "./use-realtime";
 import { toast } from "sonner";
 import { getImwebOrders, syncImwebOrders } from "./imweb-orders.functions";
-import { ORDER_SYNC_INTERVAL } from "./imweb-orders";
 import { useActiveSeason } from "./use-active-season";
 
 export function useImwebOrders(password: string) {
@@ -13,7 +11,6 @@ export function useImwebOrders(password: string) {
   const enabled = !!password && !!season && season.id === activeSeason?.id;
   const read = useServerFn(getImwebOrders),
     synchronize = useServerFn(syncImwebOrders);
-  const automaticAttempt = useRef(0);
   const query = useQuery({
     queryKey: ["imweb-orders", activeSeason?.id],
     queryFn: async () => {
@@ -48,14 +45,6 @@ export function useImwebOrders(password: string) {
       toast.error(e.message || "동기화 실패. 마지막 저장 내역을 확인해 주세요.");
     },
   });
-  useEffect(() => {
-    if (!enabled || !query.data || query.isFetching || query.isError || sync.isPending || document.visibilityState !== "visible" || !navigator.onLine) return;
-    const { syncedAt } = query.data;
-    if (Date.now() - automaticAttempt.current < ORDER_SYNC_INTERVAL) return;
-    const age = syncedAt ? Date.now() - Date.parse(syncedAt) : NaN;
-    if (Number.isFinite(age) && age >= 0 && age < ORDER_SYNC_INTERVAL) return;
-    automaticAttempt.current = Date.now();
-    sync.mutate(true);
-  }, [enabled, query.data, query.isFetching, query.isError, query.dataUpdatedAt, sync.isPending, sync.isError]);
+  // 아임웹 동기화는 화면의 동기화 버튼을 눌렀을 때만 실행한다(자동 실행 없음).
   return { query, sync, enabled };
 }

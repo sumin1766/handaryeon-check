@@ -70,3 +70,7 @@
 # Apply denomination selector (no publishing)
 - [x] Replace free-text entry in intake and self-edit with the supplied 23 choices; preserve optional and legacy values without server/database changes.
 - [x] Verified 12 rule/regression tests, automatic build OK and 390/1440px live intake selection (23 choices, long names, other and clearing); no operational submission or publishing.
+
+# Manual-only Imweb sync
+- [x] Unschedule the 30-second order cron (migration 0023); web syncs from its button, the app on pull-to-refresh; stale-only app calls no longer sync.
+- [ ] Verify a real manual sync marks deposits — blocked: no shared-password session in the sandbox.

@@ -113,21 +113,7 @@ export function HomepageOrders({
     [reload, seasonId],
   );
 
-  useFocusEffect(
-    useCallback(() => {
-      if (!seasonId) return;
-      const check = () => void synchronize(true);
-      check();
-      const timer = setInterval(check, 15_000);
-      const listener = AppState.addEventListener("change", (state) => {
-        if (state === "active") check();
-      });
-      return () => {
-        clearInterval(timer);
-        listener.remove();
-      };
-    }, [seasonId, synchronize]),
-  );
+  // 주문 동기화는 당겨서 새로고침하거나 동기화 버튼을 눌렀을 때만 실행한다.
   useFocusEffect(
     useCallback(() => {
       if (!waiting) return;

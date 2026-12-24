@@ -1,5 +1,5 @@
 import { CampBackground } from "@/components/app/CampBackground";
-import { router, useFocusEffect } from "expo-router";
+import { router } from "expo-router";
 import { type ReactElement, useMemo, useState, useRef, useCallback } from "react";
 import { AppState, FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, View } from "react-native";
 
@@ -74,12 +74,7 @@ export function PreRegList({ header, initial }: { header: ReactElement; initial:
       pull(false);
     }
   },[seasonId,reload]);
-  useFocusEffect(useCallback(()=>{
-    if(!seasonId)return;
-    void syncFees(false);
-    const timer=setInterval(()=>void syncFees(false),60000);
-    return ()=>clearInterval(timer);
-  },[seasonId,syncFees]));
+  // 홈페이지 결제 확인은 당겨서 새로고침할 때만 실행한다.
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>(initial);
 

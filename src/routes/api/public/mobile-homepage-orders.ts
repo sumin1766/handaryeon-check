@@ -134,8 +134,10 @@ export const Route = createFileRoute("/api/public/mobile-homepage-orders")({
           const season = await requireSeason(db);
           if (season.id !== input.seasonId)
             throw apiError(409, "시즌이 바뀌었습니다. 다시 확인해 주세요.");
+          // 자동 호출(onlyIfStale)은 더 이상 동기화하지 않는다. 설치된 예전 앱의 주기 호출도 여기서 멈춘다.
+          if (input.onlyIfStale) return { busy: false, message: "최근 동기화 사본을 사용합니다." };
           const { syncImweb } = await import("@/lib/imweb-orders.server");
-          const result = await friendly(() => syncImweb(db, season.id, input.onlyIfStale));
+          const result = await friendly(() => syncImweb(db, season.id, false));
           if (!result.busy && !result.cached) await hintStaffViews(db);
           return result;
         },
