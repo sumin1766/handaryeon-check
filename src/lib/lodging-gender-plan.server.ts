@@ -18,7 +18,7 @@ export async function readGenderPlanSnapshot(db:Db,seasonId:string) {
       if(p.gender==="M")r.occupiedMale++; else if(p.gender==="F")r.occupiedFemale++; else r.occupiedUnknown++;
     }
   }
-  const ready=await db.rpc("lodging_gender_plan_ready").then(r=>!r.error&&r.data===true,()=>false);
+  const ready=await (db.rpc("lodging_gender_plan_ready" as never) as unknown as PromiseLike<{data:unknown;error:unknown}>).then(r=>!r.error&&r.data===true,()=>false);
   return {rooms:enriched,applyAvailable:ready};
 }
 
@@ -50,7 +50,7 @@ export async function applyGenderPlan(db:Db,input:GenderPlanApplyInput){
   const [{rooms,applyAvailable},{demand}]=await Promise.all([readGenderPlanSnapshot(db,season.id),readGenderPlanHome(db,season.id)]);
   if(!applyAvailable)throw new Error("안전한 성별 일괄 적용 서버 기능이 아직 준비되지 않았습니다.");
   const plan=checkGenderPlanInput(input,rooms,demand);
-  const {data,error}=await db.rpc("apply_lodging_gender_plan",{p_season:season.id,p_rooms:rooms as unknown as Json,p_changes:plan.changes as unknown as Json});
+  const {data,error}=(await db.rpc("apply_lodging_gender_plan" as never,{p_season:season.id,p_rooms:rooms as unknown as Json,p_changes:plan.changes as unknown as Json} as never)) as unknown as {data:number|null;error:unknown};
   if(error)throw new Error("실제 배정 또는 숙소 정보가 변경되었거나 안전하게 저장할 수 없습니다. 다시 조회해 주세요.");
   if(data!==plan.changes.length)throw new Error("적용 결과를 확인하지 못했습니다. 실제 숙소를 새로 조회해 주세요.");
   return {changed:data};
