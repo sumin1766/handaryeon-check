@@ -268,9 +268,43 @@ test("숙소 가상 배치 조회: 실제 배정 보존, 닫힌 방·미확인 �
   expect(snap.actualUnassigned.map((x: any) => [x.gender,x.count])).toEqual([[null,1]]);
   expect(snap.actualAssigned).toEqual({M:1,F:1,unknown:0});
   expect(snap.nonLodging).toBe(1);
+  expect(snap.homepage).toBeUndefined(); // a missing/failed homepage source must not invent zero bookings
   expect(tables).toEqual(before);
   // Existing user role cannot acquire new mutation permissions.
   await call("lodgings", "PATCH", {lodgingId:room,churchId:dept}, "user", 403);
+});
+
+
+test("홈페이지 숙소 가상 배치: 혼합 상품 분리, 미분류·취소 제외, 연결 확정 명단만 성별 근거", async()=>{
+  const applied=randomUUID(),review=randomUUID(),cancelled=randomUUID(),unlinked=randomUUID(),past=randomUUID();
+  const row=(order_no:string,quantity:number,prod_no:number[],status:string,season_id=seasonId)=>({order_no,quantity,prod_no,status,season_id,church_name:"가상교회"});
+  tables.imweb_orders=[
+    row("o1",5,[15],"PAY_WAIT"),row("o2",3,[15,15,16],"PAY_COMPLETE"),row("o3",4,[15,16],"PAY_COMPLETE"),
+    row("o4",2,[16],"PAY_COMPLETE"),row("o5",99,[15],"CANCEL"),row("old-order",100,[15],"PAY_COMPLETE",old)
+  ];
+  tables.imweb_order_links=[
+    {order_no:"o1",pre_registration_id:applied},{order_no:"o2",pre_registration_id:applied},
+    {order_no:"o3",pre_registration_id:review},{order_no:"o5",pre_registration_id:cancelled},
+    {order_no:"old-order",pre_registration_id:past}
+  ];
+  const reg=(id:string,status:string,season_id=seasonId,church_id=dept)=>({id,status,season_id,church_id});
+  tables.pre_registrations=[reg(applied,"applied"),reg(review,"needs_review"),reg(cancelled,"applied"),reg(unlinked,"applied"),reg(past,"applied",old,old)];
+  const person=(gender:string,pre_registration_id:string|null,lodging=true,church_id=dept)=>({id:randomUUID(),church_id,gender,pre_registration_id,lodging,lodging_id:null});
+  tables.people=[
+    person("M",applied),person("M",applied),person("F",applied),person("?",applied),person("F",applied,false),
+    person("F",review),person("M",cancelled),person("F",unlinked),person("M",null),person("F",past,true,old),person("M",applied,true,old)
+  ];
+  const before=structuredClone(tables);
+  const result=await call("lodgings","GET",undefined,"staff");
+  expect(result.simulation.homepage).toEqual({orderCount:4,lodging:7,unclassified:4,confirmedMale:2,confirmedFemale:1,confirmedUnknown:1});
+  expect(result.simulation.groups.reduce((n:number,g:any)=>n+g.count,0)).toBe(8);
+  expect((await call("lodgings","GET",undefined,"user")).simulation).toBeUndefined();
+  expect(tables).toEqual(before);
+  tables.imweb_orders=[];
+  const empty=await call("lodgings","GET",undefined,"staff");
+  expect(empty.simulation.homepage).toEqual({orderCount:0,lodging:0,unclassified:0,confirmedMale:0,confirmedFemale:0,confirmedUnknown:0});
+  delete tables.imweb_orders;
+  expect((await call("lodgings","GET",undefined,"staff")).simulation.homepage).toBeUndefined();
 });
 
 test("목욕쿠폰 단가, 납부 변경, 삭제, 중복 삭제", async () => {

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { calculateLodgingSimulation as calc, groupRegisteredLodging, projectSimulationPeople, validSimulationRate, type SimulationRoom, type SimulationGroup } from "./lodging-simulation";
+import { calculateLodgingSimulation as calc, groupRegisteredLodging, projectSimulationPeople, validSimulationRate, calculateEstimatedLodgingGroups, homepageRatioBasis, hasHomepageLodgingSource, hasConfirmedLodgingRatio, HOMEPAGE_ESTIMATE_GROUP, type SimulationRoom, type SimulationGroup } from "./lodging-simulation";
 const room=(id:string,capacity:number,gender:string|null,active=true,building="교육관"):SimulationRoom=>({id,name:id,building,floor:"1층",capacity,gender,active});
 const group=(churchId:string,gender:"M"|"F"|null,count:number):SimulationGroup=>({churchId,churchName:churchId,gender,count});
 test("registered roster includes only actual lodging flag, unknown not converted to M",()=>{
@@ -85,4 +85,39 @@ test("bounded exhaustive flexible partition matches optimum with dedicated capac
     assert.equal(r.assigned.M+r.unassigned.M,m);assert.equal(r.assigned.F+r.unassigned.F,f);
     assert.ok(r.rooms.every(x=>x.occupied<=x.targetBeds&&x.occupied===x.groups.reduce((n,g)=>n+g.count,0)&&new Set(x.groups.map(g=>g.gender)).size<=1));
   }
+});
+
+test("homepage 733 bookings uses exact confirmed linked 182:178 ratio, no invented person names",()=>{
+  const summary={orderCount:100,lodging:733,unclassified:0,confirmedMale:182,confirmedFemale:178,confirmedUnknown:0};
+  assert.equal(hasHomepageLodgingSource(summary),true);
+  const estimate=calculateEstimatedLodgingGroups(summary.lodging,homepageRatioBasis(summary));
+  assert.equal(estimate.male,371);assert.equal(estimate.female,362);assert.equal(estimate.ratioSource,"confirmed");
+  assert.equal(estimate.male+estimate.female,733);
+  assert.equal(estimate.groups.length,2);
+  assert.ok(estimate.groups.every(g=>g.churchId===HOMEPAGE_ESTIMATE_GROUP && g.churchName==="홈페이지 예상 인원" && !("name" in g)));
+  const r=calc([room("a",500,"M"),room("b",500,"F")],estimate.groups,{"교육관":100});
+  assert.deepEqual(r.assigned,{M:371,F:362});
+});
+test("homepage zero classified confirmed roster requires confirmed ratio, never guesses 50:50",()=>{
+  const summary={orderCount:10,lodging:733,unclassified:0,confirmedMale:0,confirmedFemale:0,confirmedUnknown:4};
+  assert.equal(hasHomepageLodgingSource(summary),true);
+  assert.equal(hasConfirmedLodgingRatio(summary),false);
+  assert.throws(()=>calculateEstimatedLodgingGroups(733,{M:0,F:0,unknown:4}),/확정 명단 남녀 비율/);
+});
+test("homepage estimate extreme ratios and malformed values",()=>{
+  assert.deepEqual(calculateEstimatedLodgingGroups(5,{M:0,F:3,unknown:0}).groups.map(g=>g.gender),["F"]);
+  assert.deepEqual(calculateEstimatedLodgingGroups(5,{M:3,F:0,unknown:0}).groups.map(g=>g.gender),["M"]);
+  assert.equal(calculateEstimatedLodgingGroups(5,{M:1,F:1,unknown:0},0).male,0);
+  assert.equal(calculateEstimatedLodgingGroups(5,{M:1,F:1,unknown:0},100).male,5);
+  assert.throws(()=>calculateEstimatedLodgingGroups(5,{M:1,F:1,unknown:0},101),/비율/);
+  assert.throws(()=>calculateEstimatedLodgingGroups(-1,{M:1,F:1,unknown:0}),/인원 수/);
+  assert.throws(()=>calculateEstimatedLodgingGroups(5,{M:-1,F:1,unknown:0}),/인원 수/);
+});
+test("no homepage source differs from valid active orders with zero lodging",()=>{
+  const empty={orderCount:0,lodging:0,unclassified:0,confirmedMale:0,confirmedFemale:0,confirmedUnknown:0};
+  assert.equal(hasHomepageLodgingSource(empty),false);
+  assert.equal(hasHomepageLodgingSource(undefined),false);
+  assert.equal(hasHomepageLodgingSource({...empty,orderCount:2}),true);
+  assert.equal(hasHomepageLodgingSource({...empty,orderCount:2,unclassified:-1}),false);
+  assert.equal(calculateEstimatedLodgingGroups(0,{M:1,F:1,unknown:0}).groups.length,0);
 });

@@ -103,11 +103,53 @@ export async function authorizeImweb(password: string | undefined, adminOnly = f
   if (!season) throw new Error("활성 시즌이 없습니다.");
   return { db, seasonId: season.id };
 }
-export async function readHomepageStats(db:DB,seasonId:string){
+async function readHomepageOrderRows(db:DB,seasonId:string){
   const {readAll}=await import("./mobile-api.server");
-  const rows=await readAll<Pick<ImwebOrder,"order_no"|"church_name"|"quantity"|"prod_no"|"status">>((from,to)=>
+  return readAll<Pick<ImwebOrder,"order_no"|"church_name"|"quantity"|"prod_no"|"status">>((from,to)=>
     db.from("imweb_orders").select("order_no,church_name,quantity,prod_no,status").eq("season_id",seasonId).order("order_no").range(from,to));
-  return homepageStats(rows);
+}
+export async function readHomepageStats(db:DB,seasonId:string){
+  return homepageStats(await readHomepageOrderRows(db, seasonId));
+}
+// SELECT-only estimate basis. No Imweb synchronization, payment mutations or notifications.
+// Only currently non-cancelled orders linked to completed pre-registration may establish
+// the confirmed sex ratio. Needs-review, unrelated onsite and unlinked records are excluded.
+export async function readHomepageLodgingSummary(db:DB,seasonId:string) {
+  const {readAll}=await import("./mobile-api.server");
+  const rows=await readHomepageOrderRows(db,seasonId);
+  const stats=homepageStats(rows);
+  const active=rows.filter(o=>o.status!=="CANCEL");
+  if(active.some(o=>!Number.isSafeInteger(o.quantity)||o.quantity<0) ||
+    !Number.isSafeInteger(stats.lodging)||stats.lodging<0 ||
+    !Number.isSafeInteger(stats.unclassified)||stats.unclassified<0) {
+    throw new Error("홈페이지 신청 인원 수를 확인할 수 없습니다.");
+  }
+  const orderNos=[...new Set(active.map(o=>o.order_no))];
+  const linked=new Set<string>();
+  for(let i=0;i<orderNos.length;i+=100) {
+    const links=await readAll<{order_no:string;pre_registration_id:string|null}>((from,to)=>
+      db.from("imweb_order_links").select("order_no,pre_registration_id").in("order_no",orderNos.slice(i,i+100)).order("order_no").range(from,to));
+    for(const link of links) if(link.pre_registration_id) linked.add(link.pre_registration_id);
+  }
+  const linkedIds=[...linked], confirmed=new Set<string>();
+  const seasonChurches=new Set((await readAll<{id:string}>((from,to)=>
+    db.from("churches").select("id").eq("season_id",seasonId).order("id").range(from,to))).map(c=>c.id));
+  for(let i=0;i<linkedIds.length;i+=100) {
+    const registrations=await readAll<{id:string;church_id:string|null}>((from,to)=>
+      db.from("pre_registrations").select("id,church_id").eq("season_id",seasonId).eq("status","applied").in("id",linkedIds.slice(i,i+100)).order("id").range(from,to));
+    for(const reg of registrations) if(reg.church_id&&seasonChurches.has(reg.church_id)) confirmed.add(reg.id);
+  }
+  const ids=[...confirmed],seen=new Set<string>();let confirmedMale=0,confirmedFemale=0,confirmedUnknown=0;
+  for(let i=0;i<ids.length;i+=100) {
+    const people=await readAll<{id:string;church_id:string;gender:string;pre_registration_id:string|null}>((from,to)=>
+      db.from("people").select("id,church_id,gender,pre_registration_id").in("pre_registration_id",ids.slice(i,i+100)).eq("lodging",true).order("id").range(from,to));
+    for(const p of people) {
+      if(seen.has(p.id)||!seasonChurches.has(p.church_id)||!p.pre_registration_id||!confirmed.has(p.pre_registration_id))continue;
+      seen.add(p.id);
+      if(p.gender==="M")confirmedMale++;else if(p.gender==="F")confirmedFemale++;else confirmedUnknown++;
+    }
+  }
+  return {orderCount:orderNos.length,lodging:stats.lodging,unclassified:stats.unclassified,confirmedMale,confirmedFemale,confirmedUnknown};
 }
 async function readOrders(db: DB, seasonId: string): Promise<ImwebOrder[]> {
   const rows: ImwebOrder[] = [];

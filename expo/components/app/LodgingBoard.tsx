@@ -61,12 +61,13 @@ function RoomCard({ room, onPress, dim }: { room: BoardRoom; onPress: () => void
   </Pressable>;
 }
 
-export function LodgingBoard({ rooms, canChoose, onRoomPress, simulation = false, summary }: {
+export function LodgingBoard({ rooms, canChoose, onRoomPress, simulation = false, summary, estimated = false }: {
   rooms: readonly BoardRoom[];
   canChoose?: RoomChoice;
   onRoomPress: (room: BoardRoom) => void;
   simulation?: boolean;
   summary?: { M: number; F: number; unknown?: number; targetBeds?: number };
+  estimated?: boolean;
 }) {
   const [search, setSearch] = useState("");
   const total = boardTotals(rooms);
@@ -86,8 +87,8 @@ export function LodgingBoard({ rooms, canChoose, onRoomPress, simulation = false
       <Text variant="caption">사용 방 {total.used} / 열린 방 {total.open}곳</Text>
       <LodgingGauge label="전체" occupied={total.occupied} capacity={total.capacity} showTarget={!simulation} />
       {simulation && summary ? <>
-        <Text className="text-[13px] font-semibold">남자 {summary.M}명 · 여자 {summary.F}명</Text>
-        <Text variant="caption">목표 배정 가능 {summary.targetBeds ?? 0}명 · 성별 미확인 {summary.unknown ?? 0}명</Text>
+        <Text className="text-[13px] font-semibold">{estimated ? "예상 " : ""}남자 {summary.M}명 · 여자 {summary.F}명</Text>
+        <Text variant="caption">목표 배정 가능 {summary.targetBeds ?? 0}명{estimated ? "" : ` · 성별 미확인 ${summary.unknown ?? 0}명`}</Text>
       </> : summary ? <Text variant="caption">남녀 실제 배정 인원 · 성별 미확인 {summary.unknown ?? 0}명</Text> : <Text variant="caption">성별별 방 정원 기준 (공용방 별도)</Text>}
       <LodgingGauge label={summary ? "남자" : "남자 지정 방"} occupied={summary?.M ?? total.M.occupied} capacity={total.M.capacity} gender="M" showTarget={!simulation} />
       <LodgingGauge label={summary ? "여자" : "여자 지정 방"} occupied={summary?.F ?? total.F.occupied} capacity={total.F.capacity} gender="F" showTarget={!simulation} />
@@ -117,11 +118,12 @@ export function LodgingBoard({ rooms, canChoose, onRoomPress, simulation = false
   </View>;
 }
 
-export function WaitingPanel({ waiting, picked, onPick, simulation }: {
+export function WaitingPanel({ waiting, picked, onPick, simulation, estimated = false }: {
   waiting: readonly WaitingGroup[];
   picked?: WaitingGroup;
   onPick?: (group: WaitingGroup) => void;
   simulation?: boolean;
+  estimated?: boolean;
 }) {
   const [sort, setSort] = useState<"desc" | "asc" | "name">("desc");
   const dark = useAppColorScheme() === "dark";
@@ -129,9 +131,9 @@ export function WaitingPanel({ waiting, picked, onPick, simulation }: {
     (sort === "desc" ? b.count - a.count : a.count - b.count) || a.churchName.localeCompare(b.churchName, "ko"));
   const count = (g: "M"|"F"|null) => groups.filter(x => g === null ? x.gender !== "M" && x.gender !== "F" : x.gender === g).reduce((n,x) => n+x.count,0);
   return <Group className="gap-stack p-inset">
-    <Text accessibilityRole="header" className="text-lg font-bold">{simulation ? "가상 미배치 교회" : "미배치 교회"}</Text>
+    <Text accessibilityRole="header" className="text-lg font-bold">{estimated ? "가상 미배치 예상 인원" : simulation ? "가상 미배치 교회" : "미배치 교회"}</Text>
     <Text className="text-[14px]">남 {count("M")}명 · 여 {count("F")}명{count(null) ? ` · 미확인 ${count(null)}명` : ""}</Text>
-    <Chips options={[{ label: "많은 순", value: "desc" }, { label: "적은 순", value: "asc" }, { label: "교회 가나다", value: "name" }]} value={sort} onChange={setSort} />
+    {!estimated ? <Chips options={[{ label: "많은 순", value: "desc" }, { label: "적은 순", value: "asc" }, { label: "교회 가나다", value: "name" }]} value={sort} onChange={setSort} /> : null}
     {(["M","F",null] as const).map(g => {
       const entries = groups.filter(x => g === null ? x.gender !== "M" && x.gender !== "F" : x.gender === g);
       if (!entries.length) return null;
@@ -152,7 +154,7 @@ export function WaitingPanel({ waiting, picked, onPick, simulation }: {
   </Group>;
 }
 
-export function LodgingRoomDetail({ room, onClose, children, simulation = false }: { room?: BoardRoom; onClose: () => void; children?: ReactNode; simulation?: boolean }) {
+export function LodgingRoomDetail({ room, onClose, children, simulation = false, estimated = false }: { room?: BoardRoom; onClose: () => void; children?: ReactNode; simulation?: boolean; estimated?: boolean }) {
   const colors = useThemeColors();
   return <Modal visible={!!room} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
     <SafeAreaView style={{flex:1, backgroundColor: colors.background}}>
@@ -167,7 +169,7 @@ export function LodgingRoomDetail({ room, onClose, children, simulation = false 
           <LodgingGauge label={genderLabel(room.gender)} occupied={room.occupied} capacity={room.capacity} />
           {room.targetBeds !== undefined ? <Text>목표 {room.targetPct}% · {room.targetBeds}명</Text> : null}
           {room.note ? <Text>{room.note}</Text> : null}
-          <SectionTitle>{simulation ? "가상 배치 교회" : "배치 교회"}</SectionTitle>
+          <SectionTitle>{estimated ? "가상 배치 예상 인원" : simulation ? "가상 배치 교회" : "배치 교회"}</SectionTitle>
           {room.churches.length ? <Group className="gap-stack p-inset">
             {room.churches.map(group => <View key={group.churchId} className="flex-row items-center justify-between gap-item"><Text className="min-w-0 flex-1">{group.churchName}</Text><Text>{group.count}명</Text></View>)}
           </Group> : <Notice>배치된 인원이 없습니다.</Notice>}

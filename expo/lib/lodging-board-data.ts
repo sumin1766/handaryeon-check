@@ -1,5 +1,5 @@
 import type { ListLodgingsOutput } from "./api.gen";
-import type { SimulationGroup, SimulationRoom, SimulationResult } from "./lodging-simulation";
+import { hasHomepageLodgingSource, type HomepageLodgingSummary, type SimulationGroup, type SimulationRoom, type SimulationResult } from "./lodging-simulation";
 
 type ActualRoom = ListLodgingsOutput["rooms"][number];
 export type BoardRoom = SimulationRoom & {
@@ -16,6 +16,7 @@ export type LodgingSnapshot = {
   actualUnassigned: SimulationGroup[];
   actualAssigned: { M: number; F: number; unknown: number };
   nonLodging: number;
+  homepage?: HomepageLodgingSummary;
 };
 export type LodgingBoardData = ListLodgingsOutput & { simulation?: LodgingSnapshot };
 const nonnegativeInteger = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
@@ -53,7 +54,10 @@ export function validLodgingSnapshot(v: unknown): v is LodgingSnapshot {
 }
 
 export function normalizeLodgingBoardData(data: LodgingBoardData): LodgingBoardData {
-  return { ...data, simulation: validLodgingSnapshot(data.simulation) ? data.simulation : undefined };
+  if (!validLodgingSnapshot(data.simulation)) return { ...data, simulation: undefined };
+  const { homepage, ...base } = data.simulation;
+  const simulation = hasHomepageLodgingSource(homepage) ? { ...base, homepage } : base;
+  return { ...data, simulation };
 }
 
 export function actualBoardRooms(data: LodgingBoardData): BoardRoom[] {
@@ -109,5 +113,5 @@ export function boardTotals(rooms: readonly BoardRoom[]) {
 }
 export function snapshotFingerprint(s: LodgingSnapshot) {
   // Only fields relevant to calculating or drawing a result; no resident names.
-  return JSON.stringify([s.seasonId, s.rooms, s.groups, s.nonLodging]);
+  return JSON.stringify([s.seasonId, s.rooms, s.groups, s.nonLodging, s.homepage]);
 }

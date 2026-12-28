@@ -3,7 +3,7 @@ import {
   actualBoardRooms, boardTotals, groupRooms, normalizeLodgingBoardData, simulatedBoardRooms, snapshotFingerprint,
   validLodgingSnapshot, type BoardRoom, type LodgingBoardData, type LodgingSnapshot,
 } from "./lodging-board-data";
-import { calculateLodgingSimulation, validSimulationRate } from "./lodging-simulation";
+import { calculateEstimatedLodgingGroups, homepageRatioBasis, hasHomepageLodgingSource, hasConfirmedLodgingRatio, HOMEPAGE_ESTIMATE_GROUP, calculateLodgingSimulation, validSimulationRate } from "./lodging-simulation";
 
 const room = (id: string, gender: string | null, capacity: number, active = true, building = "교육관"): BoardRoom => ({
   id, name: id, gender, capacity, active, building, floor: "2층", occupied: 0, churches: [],
@@ -108,9 +108,54 @@ describe("lodging read-only UI data and web-shared solver", () => {
   });
 });
 
+
+const home = {orderCount:175, lodging:733, unclassified:0, confirmedMale:182, confirmedFemale:178, confirmedUnknown:0};
+describe("Imweb lodging estimate uses linked and applied confirmed ratio", () => {
+  test("733 booking count, exact 182:178 basis yields 371 male + 362 female", () => {
+    const snapshot = {...meta(),homepage:home};
+    const data = normalizeLodgingBoardData({...legacy(),simulation:snapshot});
+    expect(data.simulation?.homepage).toEqual(home);
+    expect(hasHomepageLodgingSource(data.simulation?.homepage)).toBe(true);
+    const before = JSON.stringify(snapshot);
+    const estimate = calculateEstimatedLodgingGroups(home.lodging,homepageRatioBasis(home));
+    expect(estimate.male).toBe(371);
+    expect(estimate.female).toBe(362);
+    expect(estimate.ratioSource).toBe("confirmed");
+    expect(estimate.namedMale).toBe(182);
+    expect(estimate.namedFemale).toBe(178);
+    expect(estimate.malePercent).toBeCloseTo(50.5555555556);
+    expect(estimate.groups.every(g => g.churchId === HOMEPAGE_ESTIMATE_GROUP && g.churchName === "홈페이지 예상 인원")).toBe(true);
+    const result=calculateLodgingSimulation(snapshot.rooms,estimate.groups,{"교육관":0});
+    expect(result.usedRooms).toBe(0);
+    expect(result.unassigned).toEqual({M:371,F:362,unknown:0});
+    expect(JSON.stringify(snapshot)).toBe(before);
+  });
+  test("ratio stores exact fraction, display rounding not used for split", () => {
+    const estimate = calculateEstimatedLodgingGroups(733,{M:191,F:195,unknown:0});
+    expect(estimate.male).toBe(363);
+    expect(estimate.female).toBe(370);
+    expect(hasConfirmedLodgingRatio({...home,confirmedMale:0,confirmedFemale:0,confirmedUnknown:10})).toBe(false);
+    expect(() => calculateEstimatedLodgingGroups(733,{M:0,F:0,unknown:10})).toThrow();
+  });
+  test("absent or malformed homepage data keeps exact roster fallback but not estimate", () => {
+    expect(hasHomepageLodgingSource(undefined)).toBe(false);
+    expect(hasHomepageLodgingSource({...home,orderCount:0})).toBe(false);
+    expect(hasHomepageLodgingSource({...home,confirmedFemale:-1})).toBe(false);
+    const result = normalizeLodgingBoardData({...legacy(),simulation:{...meta(),homepage:{...home,confirmedMale:-1}}});
+    expect(result.simulation?.homepage).toBeUndefined();
+    expect(result.simulation?.groups).toEqual(meta().groups);
+    expect(validLodgingSnapshot(result.simulation)).toBe(true);
+  });
+  test("snapshot freshness includes revised booking totals and completed ratio", () => {
+    const s={...meta(),homepage:home};
+    expect(snapshotFingerprint(s)).not.toEqual(snapshotFingerprint({...s,homepage:{...home,lodging:740}}));
+    expect(snapshotFingerprint(s)).not.toEqual(snapshotFingerprint({...s,homepage:{...home,confirmedMale:190}}));
+  });
+});
+
 describe("generated API compatibility with existing authenticated GET route", () => {
   test("new metadata survives generated decoder; no POST/PATCH or external calls", async () => {
-    let payload: LodgingBoardData = {...legacy(),simulation:meta()};
+    let payload: LodgingBoardData = {...legacy(),simulation:{...meta(),homepage:home}};
     const calls: string[] = [];
     // Use the actual generated decoder with a deliberately local transport.
     mock.module("./lovable-api", () => ({

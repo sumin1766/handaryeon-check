@@ -467,6 +467,14 @@ export interface ListLodgingsOutput {
       unknown: number;
     };
     nonLodging: number;
+    homepage?: {
+      orderCount: number;
+      lodging: number;
+      unclassified: number;
+      confirmedMale: number;
+      confirmedFemale: number;
+      confirmedUnknown: number;
+    };
   };
 }
 export function listLodgings(): Promise<ListLodgingsOutput> {

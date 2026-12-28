@@ -216,3 +216,64 @@ export function projectSimulationPeople<T extends { id: string; church_id: strin
   }
   return projected;
 }
+
+// Homepage bookings do not contain individual genders. Use ONLY the confirmed,
+// same-season lodging roster as the ratio basis; allocate aggregate people, not names.
+export type ConfirmedLodgingRatioBasis = { M: number; F: number; unknown: number };
+export type HomepageLodgingSummary = {
+  orderCount: number;
+  lodging: number;
+  unclassified: number;
+  confirmedMale: number;
+  confirmedFemale: number;
+  confirmedUnknown: number;
+};
+export type EstimatedLodgingGroups = {
+  groups: SimulationGroup[];
+  male: number;
+  female: number;
+  malePercent: number;
+  ratioSource: "confirmed" | "manual";
+  namedMale: number;
+  namedFemale: number;
+  namedUnknown: number;
+};
+export const HOMEPAGE_ESTIMATE_GROUP = "__homepage_estimate__";
+export function validMaleRatio(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 100;
+}
+export function calculateEstimatedLodgingGroups(
+  homepageLodging: number,
+  basis: ConfirmedLodgingRatioBasis,
+  malePercent?: number,
+): EstimatedLodgingGroups {
+  for (const n of [homepageLodging, basis.M, basis.F, basis.unknown]) {
+    if (!Number.isSafeInteger(n) || n < 0) throw new Error("홈페이지 또는 확정 명단 인원 수가 올바르지 않습니다.");
+  }
+  if (malePercent !== undefined && !validMaleRatio(malePercent)) throw new Error("남자 비율은 0~100% 범위여야 합니다.");
+  const classified = basis.M + basis.F;
+  if (malePercent === undefined && classified === 0) throw new Error("확정 명단 남녀 비율 확인 후 계산할 수 있습니다.");
+  // Keep the exact fraction for the calculation; rounding is just for display.
+  const ratio = malePercent !== undefined ? malePercent / 100 : basis.M / classified;
+  const male = Math.round(homepageLodging * ratio);
+  const female = homepageLodging - male;
+  const groups: SimulationGroup[] = [];
+  if (male > 0) groups.push({churchId: HOMEPAGE_ESTIMATE_GROUP, churchName: "홈페이지 예상 인원", gender: "M", count: male});
+  if (female > 0) groups.push({churchId: HOMEPAGE_ESTIMATE_GROUP, churchName: "홈페이지 예상 인원", gender: "F", count: female});
+  return { groups, male, female, malePercent: ratio * 100,
+    ratioSource: malePercent !== undefined ? "manual" : "confirmed",
+    namedMale: basis.M, namedFemale: basis.F, namedUnknown: basis.unknown
+  };
+}
+export function homepageRatioBasis(homepage: HomepageLodgingSummary): ConfirmedLodgingRatioBasis {
+  return {M: homepage.confirmedMale, F: homepage.confirmedFemale, unknown: homepage.confirmedUnknown};
+}
+export function hasHomepageLodgingSource(homepage: HomepageLodgingSummary | undefined | null): homepage is HomepageLodgingSummary {
+  return !!homepage && Number.isSafeInteger(homepage.orderCount) && homepage.orderCount > 0 &&
+    [homepage.lodging, homepage.unclassified, homepage.confirmedMale, homepage.confirmedFemale, homepage.confirmedUnknown]
+      .every(n => Number.isSafeInteger(n) && n >= 0);
+}
+
+export function hasConfirmedLodgingRatio(homepage: HomepageLodgingSummary | undefined | null): homepage is HomepageLodgingSummary {
+  return hasHomepageLodgingSource(homepage) && homepage.confirmedMale+homepage.confirmedFemale>0;
+}

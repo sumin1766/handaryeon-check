@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   authorizeImweb,
   readHomepageStats,
+  readHomepageLodgingSummary,
   imwebDashboard,
   syncImweb,
   linkImwebOrder,
@@ -151,4 +152,13 @@ export const getHomepageStats = createServerFn({method:"POST"})
     const {db,seasonId}=await authorizeImweb(data.password);
     if(seasonId!==data.seasonId)throw new Error("시즌이 변경되었습니다.");
     return readHomepageStats(db,seasonId);
+  });
+
+// Fresh read-only homepage lodging summary, using the active season checked by existing authorization.
+export const getHomepageLodgingSummary = createServerFn({method:"POST"})
+  .inputValidator((v:unknown)=>auth.extend({seasonId:z.string().uuid()}).strict().parse(v))
+  .handler(async ({data})=>{
+    const {db,seasonId}=await authorizeImweb(data.password);
+    if(seasonId!==data.seasonId)throw new Error("시즌이 변경되었습니다.");
+    return readHomepageLodgingSummary(db,seasonId);
   });

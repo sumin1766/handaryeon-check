@@ -2055,6 +2055,50 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991
+              },
+              "homepage": {
+                "type": "object",
+                "properties": {
+                  "orderCount": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "lodging": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "unclassified": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "confirmedMale": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "confirmedFemale": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "confirmedUnknown": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "orderCount",
+                  "lodging",
+                  "unclassified",
+                  "confirmedMale",
+                  "confirmedFemale",
+                  "confirmedUnknown"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -3696,11 +3740,13 @@
     "src/lib/api-auth.server.ts": "sha256:d021271dc0a50f3a082f494753c2dd8256bb6a0cfd2b501dc6c5830a55d4ea14",
     "src/lib/api-route.ts": "sha256:b4ee31f860e778e2f9914f30f40faa21898c974687f7c4f7a508036bed3870a3",
     "src/lib/change-diff.ts": "sha256:74a5c7bd9fadff067459c3a806f7c535f735d7b1538ac3f2e49e8da46190e66b",
+    "src/lib/church-fee.server.ts": "sha256:28631a8457a1cedf33c85a15115c7a68a9716f0aed1b8c09ae6c8ff5dcd3376f",
+    "src/lib/church-fee.ts": "sha256:90ac1b5cb5850479f3175ae7c07800604956f52b582e1a12026da1ce9983958d",
     "src/lib/homepage-stats.ts": "sha256:56e6e62cec6ce4cb7382c6468a7b7d894d23a12631c5cd036d905a6cc1a4cb2d",
-    "src/lib/imweb-orders.server.ts": "sha256:bf4705b223b508f14a4cefa10b5c2540c419de2e63400a715f9a5f32d874a019",
+    "src/lib/imweb-orders.server.ts": "sha256:82ef09977e3960751aa7e91a6a8df608332911b2c549e8448263beec3b5ecde4",
     "src/lib/imweb-orders.ts": "sha256:6ee5405e97802036c3312698f10f99b07497b2605752d6a632a77cfcb292bbf5",
     "src/lib/korea-regions.ts": "sha256:54b1aa3a608aa0959185ef3e00111ef542b517a2832b7bde36e0fab84fb7a19e",
-    "src/lib/lodging-simulation.ts": "sha256:d7f6df04b1ef0dd177669054e80a440f2aa45619d38937e3c6238a2a854998c7",
+    "src/lib/lodging-simulation.ts": "sha256:757be167763085827c8d99ad77e5f75a65811c39bb100cd8a57a1848529360b7",
     "src/lib/lodging-sort.ts": "sha256:797ea2ca2b2a54f7be5f87e9a31138b5fde1f92a201aecc5de981e23309f7192",
     "src/lib/member-categories.ts": "sha256:d73e88681da3607804cf6140fe3c70a376056435d6cc3a38d78b64eb2b37c49f",
     "src/lib/mobile-api.server.ts": "sha256:95411ece0f8baaf573fbf8c8a457b0364a13fbce2f4219a15dd8e8701aa1a00f",
@@ -3710,13 +3756,17 @@
     "src/lib/phone-format.ts": "sha256:e29e3937139d592c3a414af4a1b47afbb1d351d3ca74893a71074d40f79e2a08",
     "src/lib/pre-registration-admin-list.server.ts": "sha256:89ecc7ac05e47dfb2f23a2e1029b164e185b189d6f69f2586edff16e524bf757",
     "src/lib/pre-registration-basic-info.ts": "sha256:f44e58c6dd150f880680cfde52169e7a5469fe1707d1c990467c51597fb8942d",
+    "src/lib/pre-registration-cancellation.server.ts": "sha256:b87b643d0fb33d8a6b5dabc711a9fc5ea1b2b5aa1fbe0ef918573d6fceda4fa3",
     "src/lib/pre-registration-confirm.server.ts": "sha256:2fafdc65f28f0119c5b7789f5afb88fe0d2c744622030ba70b412c02056fa416",
     "src/lib/qr-checkin.server.ts": "sha256:aedcfffc8af2763825486d54800e60d15f378d6b396aa3c283b19322aa95c013",
     "src/lib/region-stats.ts": "sha256:28543c1a7678fab492b086b721b6387613eebd28fb0f7781973d6e00f78c8397",
     "src/lib/registry-change-log.server.ts": "sha256:48e0ced34c764aac8d15e5b003d4f0adf00882ef7ac2327cde9166c32dec8af6",
     "src/lib/review-preview.server.ts": "sha256:d900acf74003e7d2de1e512be2e93fd7ab7543365dc48a1b34a178f598302f3b",
     "src/lib/roster-edit.ts": "sha256:eee2e819b43e357a8d3592ab811fbc4a35978f3bb9bfbc7093213f68f3fdde4c",
+    "src/lib/solapi-notification.server.ts": "sha256:f05603046da455e30484b229d7d318b16a60d1037c8abfa4bb9f6297b96cb82f",
+    "src/lib/solapi-notification.ts": "sha256:b04bd33ca65cf6aa4480949cb5218e6cddb2ade373510a0c6445c923a96437a5",
     "src/lib/supabase-auth-api.server.ts": "sha256:bdfcc6c71cd2e886a315148ebd30931eab35a0c8252c44b8fa1914a7c85fdc23",
+    "src/router.tsx": "sha256:34f65e9d1149d7873b997d284d7196b21465bff5f90cc57a82b63a95304003ee",
     "src/routes/api/public/mobile-bath-coupons.ts": "sha256:e2111402331ae7e92d3a879fab900b4afeccb223c81b97fd885e73b0de140c23",
     "src/routes/api/public/mobile-checkin.ts": "sha256:ee7a8b98f63e8d43834009e4fd651f04bf14b3cd0bc7a9813320a52ba4484640",
     "src/routes/api/public/mobile-church-payment.ts": "sha256:25795561c07aa453b4d85c466d0eaeb1d034940b3e3af60fba6e05fd146c0677",
@@ -3725,7 +3775,7 @@
     "src/routes/api/public/mobile-churches.ts": "sha256:634356113b5a301209caaea456afd0aa9380f9b2eea530bd35ad3c93d10f9076",
     "src/routes/api/public/mobile-dashboard.ts": "sha256:4edb5dccf74de9f0b4241d852d691921fe042964417c80e7128bde0a3c75af1a",
     "src/routes/api/public/mobile-homepage-orders.ts": "sha256:96adddf85a3eb3c041dace5a3e41fc440712d5652e2866ef2c75fe05a731528c",
-    "src/routes/api/public/mobile-lodgings.ts": "sha256:3d2752af815c36337dd00f66e7fec984aa7def2af4575e8fc022115cf0cf1f65",
+    "src/routes/api/public/mobile-lodgings.ts": "sha256:3295965dd842a825de6c06e6ee7813f2c351a5474a2fd5215f39745080f6a964",
     "src/routes/api/public/mobile-notification-history.ts": "sha256:04ff77addb119f250f999585fc021eb8f84345c840f3c93c59c843ce84f4dd01",
     "src/routes/api/public/mobile-onsite.ts": "sha256:1de39af15e7cb12ec36634e725c87ce5e77e37b1636bd51444642576478c7977",
     "src/routes/api/public/mobile-order-tools.ts": "sha256:72d7f8ae239e0365c6feec9a282bf7cd941c79fa62fed78ab7fb9d1f4c8b9b29",
@@ -3736,6 +3786,7 @@
     "src/routes/api/public/mobile-quick-onsite.ts": "sha256:c32548dda83e6e79cf0b8583c4d834624db2f96f5a8bcc58153653cd5ce0a306",
     "src/routes/api/public/mobile-session.ts": "sha256:1a4f8b6c412a8250f1e088fc11a1fdf7e7ea799b77c26e648e62ee364643ba24",
     "src/routes/api/public/mobile-table-export.ts": "sha256:a24b7ea0953cb92242ee6983e43ceec0856d5ceb1f41d4c4daff661dfa566870",
-    "src/routes/api/public/version.ts": "sha256:a0e9680baf0700f6716d068920d21c470034b70aa4461ab38f1d02f25bf5c49b"
+    "src/routes/api/public/version.ts": "sha256:a0e9680baf0700f6716d068920d21c470034b70aa4461ab38f1d02f25bf5c49b",
+    "src/start.ts": "sha256:14a377e6b881f57c252819c5c5d254f89d8c916f0090837224df4a8d5a0f608e"
   }
 }
