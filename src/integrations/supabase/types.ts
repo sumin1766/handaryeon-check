@@ -1300,6 +1300,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      apply_lodging_gender_plan: {
+        Args: { p_changes: Json; p_rooms: Json; p_season: string }
+        Returns: number
+      }
       archive_homepage_cancellation: {
         Args: { p_id: string; p_season: string }
         Returns: Json
@@ -1365,6 +1369,10 @@ export type Database = {
         Returns: number
       }
       gen_pre_reg_token: { Args: Record<PropertyKey, never>; Returns: string }
+      lodging_gender_plan_ready: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       ocr_backup_key_update: {
         Args: { current_admin: string; new_key: string }
         Returns: Json

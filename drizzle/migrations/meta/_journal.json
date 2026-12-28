@@ -169,6 +169,13 @@
       "when": 1798123603436,
       "tag": "0023_stop_camp_order_schedule",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798476057922,
+      "tag": "0024_lodging_gender_plan_functions",
+      "breakpoints": true
     }
   ]
 }
