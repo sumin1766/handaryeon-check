@@ -1945,14 +1945,14 @@ const NAV_LABEL: Record<string, string> = {
 
 function NavMenuSummary() {
   const { season } = useActiveSeason();
-  const { data: cfg, loading } = useNavMenuConfig(season?.id);
+  const { data: cfg, loading, serverReady } = useNavMenuConfig(season?.id);
   const order = cfg?.order ?? DEFAULT_NAV_ORDER;
   const hidden = new Set(cfg?.hidden ?? []);
   const visible = order.filter((p) => !hidden.has(p));
-  if (loading) return <div className="text-muted-foreground">메뉴 불러오는 중…</div>;
+  if (!cfg) return <div className="text-muted-foreground">{loading ? "메뉴 설정 확인 중…" : "메뉴 설정 확인 필요"}</div>;
   return (
     <div className="tabular-nums">
-      <div>표시 <b className="text-foreground">{visible.length}</b> / 전체 {order.length}</div>
+      <div>표시 <b className="text-foreground">{visible.length}</b> / 전체 {order.length}{!serverReady && <span className="ml-1 text-xs text-muted-foreground">(마지막 확인 기준)</span>}</div>
       {hidden.size > 0 && (
         <div className="truncate">숨김: <b className="text-foreground">
           {Array.from(hidden).map((p) => NAV_LABEL[p] ?? p).join(", ")}
@@ -1964,7 +1964,7 @@ function NavMenuSummary() {
 
 function NavMenuSection() {
   const { season } = useActiveSeason();
-  const { data: saved, loading, serverReady, refetch } = useNavMenuConfig(season?.id);
+  const { data: saved, loading, isFetching, serverReady, refetch } = useNavMenuConfig(season?.id);
   const save = useSaveNavMenuConfig(season?.id);
   const [cfg, setCfg] = useState<NavMenuConfig>(
     saved ?? { order: DEFAULT_NAV_ORDER, hidden: [] },
@@ -2003,8 +2003,8 @@ function NavMenuSection() {
   return (
     <div className="space-y-4">
       {!serverReady && <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" role="status">
-        {loading ? "메뉴 불러오는 중…" : "메뉴 설정을 불러오지 못했습니다. 다시 불러온 뒤 편집·저장할 수 있습니다."}
-        {!loading && <Button variant="outline" onClick={() => void refetch()}>다시 시도</Button>}
+        {loading || isFetching ? "최신 메뉴 설정 확인 중 · 편집·저장 잠시 대기" : "메뉴 설정을 불러오지 못했습니다. 다시 불러온 뒤 편집·저장할 수 있습니다."}
+        {!loading && !isFetching && <Button variant="outline" onClick={() => void refetch()}>다시 시도</Button>}
       </div>}
       <p className="text-sm text-muted-foreground">
         상단 네비게이션의 순서·표시를 변경합니다. 저장 후 새로고침·다른 기기에서도 유지됩니다.
@@ -2014,7 +2014,7 @@ function NavMenuSection() {
           ※ <b>대시보드</b>와 <b>설정</b> 메뉴는 안전을 위해 숨길 수 없습니다.
         </span>
       </p>
-      {!loading && <ul className="space-y-2">
+      {saved && <ul className="space-y-2">
         {cfg.order.map((path, i) => {
           const isHidden = hiddenSet.has(path);
           const protectedItem = NAV_PROTECTED_PATHS.has(path);

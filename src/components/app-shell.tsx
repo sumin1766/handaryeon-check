@@ -30,7 +30,7 @@ import { PasswordGate } from "@/components/password-gate";
 import { useAuthRole, clearAuthSession, type AuthRole } from "@/lib/use-auth-role";
 import { useTheme } from "@/lib/use-theme";
 import { setReadOnlyMode } from "@/lib/read-only";
-import { useNavMenuConfig, applyNavConfig } from "@/lib/nav-menu-config";
+import { useNavMenuConfig, applyKnownNavConfig } from "@/lib/nav-menu-config";
 import { useGlobalRealtime } from "@/lib/use-realtime";
 import logoAsset from "@/assets/handaryeon-symbol.png.asset.json";
 import { useWebMCP } from "use-webmcp-tool";
@@ -120,7 +120,7 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
   const isAdmin = role === "admin";
   const { data: navCfg, loading: navLoading, isError: navError } = useNavMenuConfig(season?.id);
   const roleTabs = TABS.filter((t) => role !== null && (t.roles as readonly AuthRole[]).includes(role));
-  const visibleTabs = navLoading ? [] : applyNavConfig(roleTabs, navCfg);
+  const visibleTabs = applyKnownNavConfig(roleTabs, navCfg);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   // While the full admin browses a finished season (the active one after it
   // ends, or an explicitly selected past season), keep every tab reachable but
@@ -243,8 +243,8 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
             </Button>
           </div>
         </div>
-        {navLoading ? <div className="mx-auto max-w-[1600px] px-6 py-4 text-sm text-muted-foreground" role="status">메뉴 불러오는 중…</div> : <>
-        {navError && !navCfg && <p className="mx-auto max-w-[1600px] px-6 py-2 text-sm text-muted-foreground" role="alert">메뉴 설정을 불러오지 못했습니다</p>}
+        {navLoading && season && <p className="mx-auto max-w-[1600px] px-6 py-1 text-xs text-muted-foreground" role="status">메뉴 설정 확인 중…</p>}
+        {navError && <p className="mx-auto max-w-[1600px] px-6 py-1 text-xs text-muted-foreground" role="alert">{navCfg ? "메뉴 설정 최신화 지연 · 마지막 설정 표시 중" : "메뉴 설정을 불러오지 못했습니다"}</p>}
         <div className="mx-auto hidden max-w-[1600px] px-6 lg:block">
           <SlidingTabs tabs={visibleTabs} pathname={pathname} isEnded={isEnded} />
         </div>
@@ -255,7 +255,6 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
           open={mobileMenuOpen}
           setOpen={setMobileMenuOpen}
         />
-        </>}
       </header>
 
       {readOnly && season && (

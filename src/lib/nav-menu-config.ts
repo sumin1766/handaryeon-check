@@ -112,9 +112,13 @@ export function useNavMenuConfig(seasonId?: string) {
       return cfg;
     },
   });
-  const loading = !seasonId || query.isFetching || query.isPending;
-  const data = query.isError ? (seasonId ? readNavMenuCopy(seasonId) : undefined) : query.data;
-  return { ...query, data, loading, serverReady: query.isSuccess && !query.isFetching && !!query.data };
+  // Navigation configuration is display-only, not authorization. Retain the
+  // latest successful configuration for this exact season while revalidating.
+  // Never use previous-season placeholder data or default to showing hidden tabs.
+  const data = seasonId ? query.data ?? readNavMenuCopy(seasonId) : undefined;
+  const loading = !data && (!seasonId || !query.isError);
+  const serverReady = !!seasonId && query.isSuccess && query.fetchStatus === "idle" && !!query.data;
+  return { ...query, data, loading, serverReady };
 }
 
 export function useSaveNavMenuConfig(seasonId?: string) {
@@ -165,4 +169,12 @@ export function applyNavConfig<T extends { to: string }>(
     if (!order.includes(t.to) && !hidden.has(t.to)) out.push(t);
   }
   return out;
+}
+
+/** With no known configuration, show only the always-visible, role-filtered tabs. */
+export function applyKnownNavConfig<T extends { to: string }>(
+  tabs: readonly T[],
+  cfg: NavMenuConfig | undefined,
+): T[] {
+  return cfg ? applyNavConfig(tabs, cfg) : tabs.filter((tab) => NAV_PROTECTED_PATHS.has(tab.to));
 }
