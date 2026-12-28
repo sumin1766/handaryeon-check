@@ -429,9 +429,48 @@ export interface ListLodgingsOutput {
     gender: "M" | "F" | "__unknown__";
     count: number;
   }[];
+  simulation?: {
+    seasonId: string;
+    seasonName: string;
+    rooms: {
+      id: string;
+      name: string;
+      building: string;
+      floor: string | null;
+      gender: string | null;
+      capacity: number;
+      active: boolean;
+      sort_order: number;
+      note: string | null;
+      occupied: number;
+      churches: {
+        churchId: string;
+        churchName: string;
+        count: number;
+      }[];
+    }[];
+    groups: {
+      churchId: string;
+      churchName: string;
+      gender: ("M" | "F" | "__unknown__") | null;
+      count: number;
+    }[];
+    actualUnassigned: {
+      churchId: string;
+      churchName: string;
+      gender: ("M" | "F" | "__unknown__") | null;
+      count: number;
+    }[];
+    actualAssigned: {
+      M: number;
+      F: number;
+      unknown: number;
+    };
+    nonLodging: number;
+  };
 }
 export function listLodgings(): Promise<ListLodgingsOutput> {
-  return api.get<ListLodgingsOutput>(`/api/public/mobile-lodgings`).then((data) => _knownEnums(data, {"props":{"unassigned":{"items":{"props":{"gender":{"enum":["M","F"]}}}}}}) as ListLodgingsOutput);
+  return api.get<ListLodgingsOutput>(`/api/public/mobile-lodgings`).then((data) => _knownEnums(data, {"props":{"unassigned":{"items":{"props":{"gender":{"enum":["M","F"]}}}},"simulation":{"props":{"groups":{"items":{"props":{"gender":{"anyOf":{"string":{"enum":["M","F"]}}}}}},"actualUnassigned":{"items":{"props":{"gender":{"anyOf":{"string":{"enum":["M","F"]}}}}}}}}}}) as ListLodgingsOutput);
 }
 
 export interface ListNotificationHistoryInput {

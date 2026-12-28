@@ -42,6 +42,8 @@ beforeEach(() => {
         gender: "F",
         capacity: 4,
         active: true,
+        sort_order: 1,
+        note: null,
       },
     ],
   };
@@ -236,6 +238,39 @@ test("숙소 배정, 성별 검사, 담당자 배정 해제 후 숙박 유지", 
   await call("lodgings", "PATCH", assign, "user", 403);
   expect((await call("lodgings", "PATCH", assign, "staff")).released).toBe(1);
   expect((await call("lodgings")).unassigned[0].count).toBe(1);
+});
+
+
+test("숙소 가상 배치 조회: 실제 배정 보존, 닫힌 방·미확인 성별·현재 시즌 분리", async () => {
+  const closed = randomUUID(), otherSeasonRoom = randomUUID();
+  tables.lodgings.push(
+    { id: closed, season_id: seasonId, name: "닫힌 방", building: "본관", floor: "2", gender: "M", capacity: 4, active: false, sort_order: 2, note: null },
+    { id: otherSeasonRoom, season_id: old, name: "과거 방", building: "본관", floor: "3", gender: "F", capacity: 99, active: true, sort_order: 3, note: null },
+  );
+  tables.people = [
+    {id: randomUUID(), church_id: dept, gender:"F", lodging:true, lodging_id:room},
+    {id: randomUUID(), church_id: dept, gender:"M", lodging:true, lodging_id:closed},
+    {id: randomUUID(), church_id: dept, gender:"?", lodging:true, lodging_id:null},
+    {id: randomUUID(), church_id: dept, gender:"M", lodging:false, lodging_id:null},
+    {id: randomUUID(), church_id: old, gender:"F", lodging:true, lodging_id:otherSeasonRoom},
+  ];
+  const before = structuredClone(tables);
+  const legacy = await call("lodgings", "GET", undefined, "user");
+  expect(legacy.simulation).toBeUndefined();
+  expect(legacy.rooms.map((x: any) => x.id)).toEqual([room]);
+  const response = await call("lodgings", "GET", undefined, "staff");
+  expect(response.rooms.map((x: any) => x.id)).toEqual([room]);
+  expect(response.rooms[0].occupied).toBe(1);
+  const snap = response.simulation;
+  expect(snap.seasonId).toBe(seasonId);
+  expect(snap.rooms.map((x: any) => [x.id, x.occupied, x.active])).toEqual([[room,1,true],[closed,1,false]]);
+  expect(snap.groups.map((x: any) => [x.gender,x.count])).toEqual([["F",1],["M",1],[null,1]]);
+  expect(snap.actualUnassigned.map((x: any) => [x.gender,x.count])).toEqual([[null,1]]);
+  expect(snap.actualAssigned).toEqual({M:1,F:1,unknown:0});
+  expect(snap.nonLodging).toBe(1);
+  expect(tables).toEqual(before);
+  // Existing user role cannot acquire new mutation permissions.
+  await call("lodgings", "PATCH", {lodgingId:room,churchId:dept}, "user", 403);
 });
 
 test("목욕쿠폰 단가, 납부 변경, 삭제, 중복 삭제", async () => {

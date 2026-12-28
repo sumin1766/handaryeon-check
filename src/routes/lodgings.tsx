@@ -14,11 +14,12 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { useMemo, useRef, useState, useCallback, useEffect } from "react";
 import { num } from "@/lib/format";
-import { X, ChevronDown, ChevronUp, Download, Copy, Check, Pencil, ArrowUp, ArrowDown, Save } from "lucide-react";
+import { X, ChevronDown, ChevronUp, Download, Copy, Check, Pencil, ArrowUp, ArrowDown, Save, Calculator } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { downloadRowsAsXlsx } from "@/lib/export-xlsx";
 import { sortLodgings } from "@/lib/lodging-sort";
+import { calculateLodgingSimulation, DEFAULT_LODGING_SIMULATION_RATE, groupRegisteredLodging, projectSimulationPeople, validSimulationRate, type SimulationResult } from "@/lib/lodging-simulation";
 
 // 배치률 1차 목표선 — 필요 시 여기만 조정
 const TARGET_PCT = 80;
@@ -38,12 +39,26 @@ export const Route = createFileRoute("/lodgings")({
 type DragPayload = { churchId: string; gender: "M" | "F" };
 type MultiDragPayload = { multi: true; items: DragPayload[] };
 type LodgingsPageData = { lodgings: any[]; churches: any[]; people: any[] };
+type Scenario = { seasonId: string; source: LodgingsPageData; manualOrder: boolean; result: SimulationResult; nonLodging: number; calculatedAt: number };
+const parseRate = (raw: string) => /^\d{1,3}$/.test(raw) && validSimulationRate(Number(raw)) ? Number(raw) : null;
+const rateDraftValid = (draft: Record<string, string>) => Object.values(draft).every(x => parseRate(x) !== null);
+const parsedRates = (draft: Record<string, string>) => Object.fromEntries(Object.entries(draft).map(([key, value]) => [key, Number(value)]));
+const ownDraft = (draft: Record<string, string>, key: string, fallback: string) => Object.hasOwn(draft, key) ? draft[key] : fallback;
 
 function LodgingsPage() {
   const { season } = useActiveSeason();
   const qc = useQueryClient();
   useRealtimeInvalidate(["lodgings", "people", "churches"], [["lodgings-page", season?.id]]);
   const [search, setSearch] = useState("");
+  const [view, setView] = useState<"actual" | "simulation">("actual");
+  const simulationMode = view === "simulation";
+  const [scenario, setScenario] = useState<Scenario | null>(null);
+  const [buildingDraft, setBuildingDraft] = useState<Record<string, string>>({});
+  const [roomDraft, setRoomDraft] = useState<Record<string, string>>({});
+  const [allRate, setAllRate] = useState(String(DEFAULT_LODGING_SIMULATION_RATE));
+  const [calculating, setCalculating] = useState(false);
+  const [calculationError, setCalculationError] = useState<string | null>(null);
+  const viewRevision = useRef(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState<string | null>(null);
   const [flipped, setFlipped] = useState<string | null>(null); // `${churchId}:${gender}`
@@ -65,40 +80,56 @@ function LodgingsPage() {
   const lodgingsKey = ["lodgings-page", season?.id] as const;
 
 
-  const { data, refetch, isFetching } = useQuery<LodgingsPageData>({
+  const { data, refetch, isFetching, isError, isLoading } = useQuery<LodgingsPageData>({
     queryKey: lodgingsKey,
     enabled: !!season?.id,
     queryFn: async () => {
-      const { data: lodgings } = await sdb.from("lodgings").select("*").eq("season_id", season!.id).order("sort_order");
-      const { data: churches } = await sdb.from("churches").select("id, name, denomination, memo").eq("season_id", season!.id);
-      const ids = (churches ?? []).map((c: any) => c.id);
-      const people = ids.length
-        ? await fetchAll<any>("people", (q) => q.select("*").in("church_id", ids))
-        : [];
-      const result = { lodgings: lodgings ?? [], churches: churches ?? [], people };
+      const lodgings = await fetchAll<any>("lodgings", (q) => q.select("*").eq("season_id", season!.id).order("sort_order"));
+      const churches = await fetchAll<any>("churches", (q) => q.select("id, name, denomination, memo").eq("season_id", season!.id));
+      const ids = churches.map((c: any) => c.id);
+      const people = [];
+      // A bounded IN filter and all pages prevent omitted registrants when the camp grows.
+      for (let i = 0; i < ids.length; i += 100) {
+        people.push(...await fetchAll<any>("people", (q) => q.select("*").in("church_id", ids.slice(i, i + 100))));
+      }
+      const result = { lodgings, churches, people };
       writeCachedData(lodgingsKey, result);
       return result;
     },
     ...resilientQueryCache<LodgingsPageData>(lodgingsKey),
   });
 
-  const rawLodgings: any[] = data?.lodgings ?? [];
-  const churches: any[] = data?.churches ?? [];
-  const people: any[] = data?.people ?? [];
+  // Simulation owns its snapshot; realtime updates never silently alter a calculated result.
+  const activeScenario = simulationMode && scenario?.seasonId === season?.id ? scenario : null;
+  const displayData = activeScenario?.source ?? data;
+  const rawLodgings: any[] = displayData?.lodgings ?? [];
+  const churches: any[] = displayData?.churches ?? [];
+  const people: any[] = useMemo(() => simulationMode
+    ? projectSimulationPeople(displayData?.people ?? [], activeScenario?.result ?? null)
+    : displayData?.people ?? [], [simulationMode, displayData, activeScenario]);
+  const resultRooms = useMemo(() => new Map(activeScenario?.result.rooms.map(r => [r.roomId, r]) ?? []), [activeScenario]);
+  const rosterCounts = useMemo(() => groupRegisteredLodging(data?.people ?? [], new Map<string, string>()), [data]);
+  useEffect(() => {
+    viewRevision.current++;
+    setScenario(null); setBuildingDraft({}); setRoomDraft({}); setCalculationError(null); setCalculating(false);
+    setView("actual"); setSearch(""); setSelected(null); setPickMode(null); setFlipped(null); setPending(null); setSelectedKeys(new Set());
+    setOrderEditMode(false); setOrderDraft(null); setDragOver(null); setHighlightId(null); lastClickRef.current = null; setAllRate(String(DEFAULT_LODGING_SIMULATION_RATE));
+  }, [season?.id]);
 
   // 시즌별 "숙소 순서 수동 지정 여부" 플래그
-  const { data: settingsRow } = useQuery({
+  const { data: settingsRow, refetch: refetchSettings, isError: settingsError } = useQuery({
     queryKey: ["app_settings-lodging-order", season?.id],
     enabled: !!season?.id,
     queryFn: async () => {
-      const { data } = await (sdb.from as any)("app_settings")
+      const { data, error } = await (sdb.from as any)("app_settings")
         .select("season_id, lodging_manual_order")
         .eq("season_id", season!.id)
         .maybeSingle();
+      if (error) throw error;
       return data as { season_id: string; lodging_manual_order: boolean } | null;
     },
   });
-  const manualOrder = !!settingsRow?.lodging_manual_order;
+  const manualOrder = activeScenario?.manualOrder ?? !!settingsRow?.lodging_manual_order;
 
   // 편집 모드 (숙소 순서 조정)
   const [orderEditMode, setOrderEditMode] = useState(false);
@@ -131,6 +162,7 @@ function LodgingsPage() {
   }, [orderEditMode, orderDraft, rawLodgings, manualOrder]);
 
   const moveDraft = (id: string, dir: -1 | 1) => {
+    if (simulationMode) return;
     setOrderDraft((prev) => {
       if (!prev) return prev;
       const idx = prev.indexOf(id);
@@ -147,7 +179,7 @@ function LodgingsPage() {
 
   const saveOrder = useMutation({
     mutationFn: async () => {
-      if (!orderDraft || !season) return;
+      if (simulationMode || !orderDraft || !season) return;
       // 각 숙소에 sort_order = 인덱스+1 부여
       for (let i = 0; i < orderDraft.length; i++) {
         const id = orderDraft[i];
@@ -172,7 +204,7 @@ function LodgingsPage() {
 
   const resetOrderAuto = useMutation({
     mutationFn: async () => {
-      if (!season) return;
+      if (simulationMode || !season) return;
       const { error } = await (sdb.from as any)("app_settings")
         .upsert({ season_id: season.id, lodging_manual_order: false }, { onConflict: "season_id" });
       if (error) throw error;
@@ -203,6 +235,7 @@ function LodgingsPage() {
     const byKey = new Map<string, { churchId: string; gender: "M" | "F"; persons: any[] }>();
     for (const p of people) {
       if (!p.lodging || p.lodging_id) continue;
+      if (simulationMode && p.gender !== "M" && p.gender !== "F") continue;
       const g = p.gender === "F" ? "F" : "M";
       const key = `${p.church_id}:${g}`;
       const e = byKey.get(key) ?? { churchId: p.church_id, gender: g as "M" | "F", persons: [] as any[] };
@@ -210,7 +243,7 @@ function LodgingsPage() {
       byKey.set(key, e);
     }
     return Array.from(byKey.values());
-  }, [people]);
+  }, [people, simulationMode]);
 
   // Sort unassigned groups per selected mode (render-order only; source data unchanged).
   const sortGroups = useCallback(
@@ -247,15 +280,18 @@ function LodgingsPage() {
   }, [churches]);
 
   const totalCap = lodgings.filter((l: any) => l.active).reduce((s: number, l: any) => s + l.capacity, 0);
-  const totalCapM = lodgings.filter((l: any) => l.active && l.gender === "M").reduce((s: number, l: any) => s + l.capacity, 0);
-  const totalCapF = lodgings.filter((l: any) => l.active && l.gender === "F").reduce((s: number, l: any) => s + l.capacity, 0);
+  const displayedGender = (l: any) => simulationMode ? resultRooms.get(l.id)?.gender ?? l.gender : l.gender;
+  const totalCapM = lodgings.filter((l: any) => l.active && displayedGender(l) === "M").reduce((s: number, l: any) => s + l.capacity, 0);
+  const totalCapF = lodgings.filter((l: any) => l.active && displayedGender(l) === "F").reduce((s: number, l: any) => s + l.capacity, 0);
   const totalAssigned = lodgings.reduce((s: number, l: any) => s + (peopleByLodging.get(l.id)?.length ?? 0), 0);
   const totalAssignedM = people.filter((p: any) => p.lodging_id && p.gender === "M").length;
   const totalAssignedF = people.filter((p: any) => p.lodging_id && p.gender === "F").length;
   const pctAll = totalCap > 0 ? (totalAssigned / totalCap) * 100 : 0;
   const pctM = totalCapM > 0 ? (totalAssignedM / totalCapM) * 100 : 0;
   const pctF = totalCapF > 0 ? (totalAssignedF / totalCapF) * 100 : 0;
-  const reachedGoal = pctAll >= TARGET_PCT;
+  const targetAll = simulationMode && activeScenario ? (totalCap ? activeScenario.result.targetBeds / totalCap * 100 : 0) : TARGET_PCT;
+  const genderTarget = (gender: "M" | "F", cap: number) => simulationMode && activeScenario && cap > 0 ? lodgings.filter(l => l.active && displayedGender(l) === gender).reduce((sum, l) => sum + (resultRooms.get(l.id)?.targetBeds ?? 0), 0) / cap * 100 : TARGET_PCT;
+  const reachedGoal = pctAll >= targetAll;
 
   const groups = useMemo(() => {
     const g: Record<string, Record<string, any[]>> = {};
@@ -303,6 +339,7 @@ function LodgingsPage() {
   };
 
   const performAssign = useCallback(async (payload: DragPayload, lodging: any, mode: "ask" | "over" | "split" = "ask") => {
+    if (simulationMode) return;
     const group = unassignedGroups.find((g) => g.churchId === payload.churchId && g.gender === payload.gender);
     if (!group || group.persons.length === 0) return;
 
@@ -346,9 +383,10 @@ function LodgingsPage() {
     const overNote = mode === "over" && isOverflow ? ` · 초과 ${incoming - remain}명` : "";
     toast.success(`${churchMap.get(payload.churchId)} · ${payload.gender === "M" ? "남" : "여"} ${slots}명 배정${leftover ? ` (잔여 ${leftover}명)` : ""}${overNote}`);
     qc.invalidateQueries({ queryKey: ["lodgings-page"] });
-  }, [unassignedGroups, peopleByLodging, churchMap, qc]);
+  }, [unassignedGroups, peopleByLodging, churchMap, qc, simulationMode]);
 
   const performAssignMulti = useCallback(async (payloads: DragPayload[], lodging: any, mode: "ask" | "over" | "split" = "ask") => {
+    if (simulationMode) return;
     // Dedupe payloads by key
     const seen = new Set<string>();
     const uniq = payloads.filter((p) => {
@@ -414,7 +452,7 @@ function LodgingsPage() {
     setSelectedKeys(new Set());
     lastClickRef.current = null;
     qc.invalidateQueries({ queryKey: ["lodgings-page"] });
-  }, [unassignedGroups, peopleByLodging, churchMap, qc]);
+  }, [unassignedGroups, peopleByLodging, churchMap, qc, simulationMode]);
 
   // 선택 요약 (선택된 교회 수 / 남·여 인원)
   const selectionSummary = useMemo(() => {
@@ -450,6 +488,7 @@ function LodgingsPage() {
   }
 
   const handleCardSelect = useCallback((section: "M" | "F", sortedKeys: string[], key: string, e: React.MouseEvent) => {
+    if (simulationMode) return;
     const isRange = e.shiftKey && lastClickRef.current && lastClickRef.current.section === section;
     const isMulti = e.ctrlKey || e.metaKey;
     setSelectedKeys((prev) => {
@@ -473,7 +512,7 @@ function LodgingsPage() {
       return next;
     });
     if (!isRange) lastClickRef.current = { section, key };
-  }, []);
+  }, [simulationMode]);
 
 
   // 숙소별 교회 그룹핑 → CSV/엑셀 출력용 행
@@ -528,6 +567,7 @@ function LodgingsPage() {
   }, [lodgings, peopleByLodging, churchMap]);
 
   const downloadExcel = () => {
+    if (simulationMode) return;
     if (exportRows.length === 0) {
       toast.error("배치된 인원이 없습니다.");
       return;
@@ -536,6 +576,7 @@ function LodgingsPage() {
   };
 
   const copyCsv = async () => {
+    if (simulationMode) return;
     if (exportRows.length === 0) {
       toast.error("배치된 인원이 없습니다.");
       return;
@@ -571,6 +612,42 @@ function LodgingsPage() {
     }
   };
 
+  const switchView = (next: "actual" | "simulation") => {
+    viewRevision.current++;
+    setView(next); setScenario(null); setCalculationError(null); setCalculating(false);
+    setSearch(""); setSelected(null); setDragOver(null); setFlipped(null); setPickMode(null); setPending(null);
+    setSelectedKeys(new Set()); lastClickRef.current = null; setOrderEditMode(false); setOrderDraft(null);
+    setHighlightId(null);
+  };
+  const clearResult = () => { setScenario(null); setCalculationError(null); setSelected(null); setSearch(""); };
+  const setBuildingRate = (building: string, value: string) => { clearResult(); setBuildingDraft(prev => ({ ...prev, [building]: value })); };
+  const setRoomRate = (id: string, value: string) => { clearResult(); setRoomDraft(prev => { const next = { ...prev }; if (value === "") delete next[id]; else next[id] = value; return next; }); };
+  const applyAllRate = () => {
+    if (parseRate(allRate) === null) return;
+    clearResult(); setBuildingDraft(Object.fromEntries([...new Set((data?.lodgings ?? []).map(l => l.building ?? "기타"))].map(key => [key, allRate])));
+    setRoomDraft({});
+  };
+  const calculate = async () => {
+    if (!simulationMode || !season || calculating || !rateDraftValid(buildingDraft) || !rateDraftValid(roomDraft)) return;
+    const revision = ++viewRevision.current;
+    const seasonId = season.id;
+    setCalculating(true); setCalculationError(null); setScenario(null); setSearch(""); setSelected(null);
+    try {
+      // Calculate only with a fresh successful read; never turn a failed/partial query into zero registrants.
+      const [fresh, freshSettings] = await Promise.all([refetch({ throwOnError: true }), refetchSettings({ throwOnError: true })]);
+      if (!fresh.data || fresh.isError || freshSettings.isError) throw new Error("등록 명단 또는 숙소를 조회하지 못했습니다.");
+      if (viewRevision.current !== revision) return;
+      const source = fresh.data;
+      const manual = !!freshSettings.data?.lodging_manual_order;
+      const labels = new Map<string, string>(source.churches.map(c => [c.id, c.denomination ? `${c.name}(${c.denomination})` : c.name]));
+      const registered = groupRegisteredLodging(source.people, labels);
+      const result = calculateLodgingSimulation(sortLodgings(source.lodgings, manual), registered.groups, parsedRates(buildingDraft), parsedRates(roomDraft));
+      setScenario({ seasonId, source, manualOrder: manual, result, nonLodging: registered.nonLodging, calculatedAt: Date.now() });
+    } catch (err) {
+      if (viewRevision.current === revision) setCalculationError(err instanceof Error ? err.message : "최신 명단을 조회하지 못했습니다. 다시 시도해 주세요.");
+    } finally { if (viewRevision.current === revision) setCalculating(false); }
+  };
+
   if (!season) return <AppShell><div className="text-sm text-muted-foreground">시즌이 없습니다.</div></AppShell>;
 
   const selectedLodging = selected ? lodgings.find((l: any) => l.id === selected) : null;
@@ -582,7 +659,9 @@ function LodgingsPage() {
     const pct = Math.min(100, pctRaw);
     const over = l.capacity > 0 && ps.length > l.capacity;
     const overBy = over ? ps.length - l.capacity : 0;
-    const cls = l.gender === "M" ? "lodging-male" : l.gender === "F" ? "lodging-female" : "lodging-none";
+    const gender = displayedGender(l);
+    const projectedRoom = resultRooms.get(l.id);
+    const cls = gender === "M" ? "lodging-male" : gender === "F" ? "lodging-female" : "lodging-none";
     const isDragOver = dragOver === l.id;
     const canPick = pickMode && (l.capacity ?? 0) - ps.length > 0;
     const blink = pickMode ? canPick ? "lodging-blink" : "" : "";
@@ -600,6 +679,7 @@ function LodgingsPage() {
         ref={(el) => { if (el) roomRefs.current.set(l.id, el); else roomRefs.current.delete(l.id); }}
         onClick={() => {
           if (orderEditMode) return;
+          if (simulationMode) { setSelected(l.id); return; }
           if (pickMode) {
             if (!canPick) return;
             performAssign(pickMode, l);
@@ -609,10 +689,10 @@ function LodgingsPage() {
             setSelected(l.id);
           }
         }}
-        onDragOver={(e) => { if (orderEditMode) return; e.preventDefault(); setDragOver(l.id); }}
-        onDragLeave={() => { if (orderEditMode) return; setDragOver((d) => (d === l.id ? null : d)); }}
+        onDragOver={(e) => { if (simulationMode || orderEditMode) return; e.preventDefault(); setDragOver(l.id); }}
+        onDragLeave={() => { if (simulationMode || orderEditMode) return; setDragOver((d) => (d === l.id ? null : d)); }}
         onDrop={(e) => {
-          if (orderEditMode) return;
+          if (simulationMode || orderEditMode) return;
           e.preventDefault();
           setDragOver(null);
           try {
@@ -655,7 +735,7 @@ function LodgingsPage() {
             {orderEditMode && <span className="text-[10px] text-muted-foreground mr-1">[{l.building ?? "기타"}·{l.floor ?? "-"}]</span>}
             {l.name}
           </div>
-          <GenderBadge gender={l.gender} />
+          <span className="flex items-center gap-1"><GenderBadge gender={gender} />{simulationMode && !l.active && <span className="text-[10px] text-muted-foreground shrink-0">닫힘</span>}</span>
         </div>
         <div className="mt-1 flex items-baseline gap-1 tabular-nums">
           <span className={`text-lg font-bold ${over ? "text-destructive" : ""}`}>{ps.length}</span>
@@ -677,6 +757,7 @@ function LodgingsPage() {
           ) : (
             <>남은 {Math.max(0, l.capacity - ps.length)}</>
           )}
+          {simulationMode && projectedRoom && <span className="ml-1 font-semibold">· 목표 {projectedRoom.targetBeds}명 ({projectedRoom.targetPct}%)</span>}
           {l.note && <span className="ml-1">· {l.note}</span>}
         </div>
       </button>
@@ -697,6 +778,53 @@ function LodgingsPage() {
         .flip-back { position: absolute; inset: 0; transform: rotateY(180deg); }
       `}</style>
 
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="숙소배치 모드">
+          <Button variant={simulationMode ? "outline" : "default"} size="sm" aria-pressed={!simulationMode} onClick={() => switchView("actual")}>실제 숙소배치</Button>
+          <Button variant={simulationMode ? "default" : "outline"} size="sm" aria-pressed={simulationMode} disabled={orderEditMode || saveOrder.isPending || resetOrderAuto.isPending} onClick={() => switchView("simulation")}><Calculator className="h-4 w-4 mr-1" />가상 배치 계산</Button>
+        </div>
+        {simulationMode && (
+          <Card className="p-4 space-y-4 border-primary/40">
+            <div className="space-y-1">
+              <h1 className="font-bold text-xl">가상 배치 계산</h1>
+              <p className="text-sm font-semibold text-primary">실제 배정과 완전히 분리된 계산입니다. 기존 배치를 변경하거나 저장하지 않습니다.</p>
+              <p className="text-xs text-muted-foreground">숙소배치 화면에 등록된 숙박 인원 기준으로 처음부터 가상 배정합니다. 아직 명단에 반영되지 않은 신청(미제출·검토대기 등)은 포함되지 않으며 홈페이지 총 신청 수와 다를 수 있습니다.</p>
+              <p className="text-xs text-muted-foreground">사용 가능한 인원은 각 방 정원 × 충원율의 소수점 이하를 버린 값입니다. 닫힌 방·정원 없는 방은 배정하지 않고, 성별 미지정 방은 한 성별만 사용합니다. 성별 지정 방을 우선 사용하고 큰 목표 자리 수부터 채워 최대 배정 인원을 계산합니다. 동일 조건에서 같은 결과를 계산합니다.</p>
+              {data && !isError ? <p className="text-sm tabular-nums">등록 숙박 <b>남 {rosterCounts.groups.filter(g => g.gender === "M").reduce((n,g) => n + g.count,0)} · 여 {rosterCounts.groups.filter(g => g.gender === "F").reduce((n,g) => n + g.count,0)} · 성별 미확인 {rosterCounts.groups.filter(g => g.gender == null).reduce((n,g) => n + g.count,0)}</b>명 · 비숙박 등 제외 {rosterCounts.nonLodging}명</p> : <p className="text-sm text-muted-foreground">등록 명단 조회 중 또는 조회 실패</p>}
+            </div>
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="text-xs font-semibold">전체 충원율 (%)<Input type="number" min={0} max={100} step={1} value={allRate} disabled={calculating} onChange={e => setAllRate(e.target.value)} className="w-28 mt-1" /></label>
+              <Button variant="outline" disabled={calculating || parseRate(allRate) === null} onClick={applyAllRate}>전체에 적용</Button><span className="text-xs text-muted-foreground self-center">방별 설정도 초기화됩니다.</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {[...new Set((data?.lodgings ?? []).map(l => l.building ?? "기타"))].map(building => {
+                const items = (data?.lodgings ?? []).filter(l => (l.building ?? "기타") === building && l.active);
+                const buildingValue = ownDraft(buildingDraft, building, String(DEFAULT_LODGING_SIMULATION_RATE));
+                return <div key={building} className="rounded border p-3 space-y-2 bg-muted/20">
+                  <div className="flex items-center justify-between gap-2"><div className="font-semibold">{building}<div className="text-xs text-muted-foreground">열린 방 {items.length}개</div></div>
+                    <label className="text-xs">충원율 (%)<Input type="number" min={0} max={100} step={1} value={buildingValue} disabled={calculating} onChange={e => setBuildingRate(building, e.target.value)} aria-label={`${building} 충원율`} className="w-20 mt-1" /></label></div>
+                  <details className="text-xs"><summary className="cursor-pointer text-muted-foreground">방별 충원율 조정</summary><div className="mt-2 space-y-2">
+                    {items.map(room => <label key={room.id} className="flex items-center justify-between gap-2"><span className="min-w-0 truncate">{room.name} · 정원 {room.capacity}명</span><Input type="number" min={0} max={100} step={1} disabled={calculating} aria-label={`${building} ${room.name} 충원율`} placeholder={buildingValue} value={ownDraft(roomDraft, room.id, "")} onChange={e => setRoomRate(room.id, e.target.value)} className="w-20 shrink-0 h-8" /></label>)}
+                    <p className="text-muted-foreground">빈 칸은 건물 기본 충원율을 따릅니다.</p>
+                  </div></details>
+                </div>;
+              })}
+            </div>
+            {(!rateDraftValid(buildingDraft) || !rateDraftValid(roomDraft)) && <p role="alert" className="text-sm text-destructive">충원율은 0~100 사이의 정수를 입력해 주세요.</p>}
+            <Button onClick={calculate} disabled={calculating || isLoading || !rateDraftValid(buildingDraft) || !rateDraftValid(roomDraft)}><Calculator className="h-4 w-4 mr-1" />{calculating ? "최신 등록 명단 조회·계산 중…" : "계산"}</Button>
+            {calculationError && <p role="alert" className="text-sm text-destructive">{calculationError}</p>}
+            {activeScenario ? <div className="space-y-2 rounded-lg border bg-muted/20 p-3" aria-live="polite">
+              <div className="text-sm text-muted-foreground">계산 기준 {new Date(activeScenario.calculatedAt).toLocaleString("ko-KR")} · {activeScenario.source !== data || activeScenario.manualOrder !== !!settingsRow?.lodging_manual_order || isError || settingsError ? "최신 조건이 변경되었거나 조회 실패 — 다시 계산해 주세요." : "최신 명단 조회 성공"}</div>
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
+                <div>사용 숙소 <b className="block text-2xl">{activeScenario.result.usedRooms} / {activeScenario.result.openRooms}개</b></div>
+                <div>목표까지 채운 숙소 <b className="block text-2xl">{activeScenario.result.targetFilledRooms}개</b></div>
+                <div>남자 <b className="block text-lg">{activeScenario.result.assigned.M} / {activeScenario.result.total.M}명</b><span>미배치 {activeScenario.result.unassigned.M}명 · 사용 방 {activeScenario.result.byGender.M.usedRooms}개</span></div>
+                <div>여자 <b className="block text-lg">{activeScenario.result.assigned.F} / {activeScenario.result.total.F}명</b><span>미배치 {activeScenario.result.unassigned.F}명 · 사용 방 {activeScenario.result.byGender.F.usedRooms}개</span></div>
+              </div>
+              <p className="text-sm">충원율 기준 총 {activeScenario.result.targetBeds}자리 · 성별 미확인 {activeScenario.result.unassigned.unknown}명(배치 제외) · 비숙박 등 제외 {activeScenario.nonLodging}명</p>
+            </div> : <p className="text-sm text-muted-foreground">충원율을 정하고 계산을 누르면 아래에 실제 숙소배치와 같은 형태로 가상 결과가 표시됩니다.</p>}
+          </Card>
+        )}
       <div className="flex flex-col lg:flex-row gap-4">
         {/* LEFT 70% */}
         <div className="flex-1 min-w-0 space-y-4">
@@ -728,15 +856,16 @@ function LodgingsPage() {
           )}
           <header className="flex flex-wrap items-end justify-between gap-3">
             <div className="min-w-0">
-              <h1 className="text-2xl font-bold">숙소배치 {orderEditMode && <span className="ml-2 text-sm font-semibold text-primary">· 순서 편집 모드</span>}</h1>
+              <h1 className="text-2xl font-bold">{simulationMode ? "가상 배치 결과" : "숙소배치"} {orderEditMode && <span className="ml-2 text-sm font-semibold text-primary">· 순서 편집 모드</span>}</h1>
               <p className="text-sm text-muted-foreground">
-                {orderEditMode
+                {simulationMode ? "읽기 전용 가상 결과 · 방을 눌러 명단을 확인" : orderEditMode
                   ? "층 경계 없이 전체 리스트에서 ▲▼ 로 자유롭게 순서를 조정한 뒤 저장하세요. 인원 이동은 이 모드에서 비활성입니다."
                   : `우측 카드 드래그 또는 더블클릭 → 방 선택 · 현재 정렬: ${manualOrder ? "수동" : "자동(층→방번호)"}`}
 
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              {simulationMode ? <Input placeholder="이름/교회 검색…" value={search} onChange={(e) => setSearch(e.target.value)} className="w-56" /> : <>
               <RefreshButton onRefresh={() => refetch()} busy={isFetching} />
               {!orderEditMode ? (
                 <>
@@ -767,11 +896,12 @@ function LodgingsPage() {
                   </Button>
                 </>
               )}
+              </>}
             </div>
           </header>
 
 
-          <Card className="p-4">
+          {(!simulationMode || activeScenario) && <Card className="p-4">
             <div className="flex gap-6 text-sm tabular-nums flex-wrap">
               <span>전체 정원 <b className="text-lg">{num(totalCap)}</b>명</span>
               <span>배정 <b className="text-lg">{num(totalAssigned)}</b>명</span>
@@ -785,20 +915,20 @@ function LodgingsPage() {
                 assigned={totalAssigned}
                 cap={totalCap}
                 pct={pctAll}
-                target={TARGET_PCT}
+                target={targetAll}
                 emphasize
               />
               {(totalCapM > 0 || totalCapF > 0) && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {totalCapM > 0 && (
-                    <ProgressGauge label="남자" assigned={totalAssignedM} cap={totalCapM} pct={pctM} target={TARGET_PCT} tone="male" />
+                    <ProgressGauge label="남자" assigned={totalAssignedM} cap={totalCapM} pct={pctM} target={genderTarget("M", totalCapM)} tone="male" />
                   )}
                   {totalCapF > 0 && (
-                    <ProgressGauge label="여자" assigned={totalAssignedF} cap={totalCapF} pct={pctF} target={TARGET_PCT} tone="female" />
+                    <ProgressGauge label="여자" assigned={totalAssignedF} cap={totalCapF} pct={pctF} target={genderTarget("F", totalCapF)} tone="female" />
                   )}
                 </div>
               )}
-              {!reachedGoal && totalCap > 0 && (
+              {!simulationMode && !reachedGoal && totalCap > 0 && (
                 <div className="text-[11px] text-muted-foreground tabular-nums">
                   목표 {TARGET_PCT}%까지 <b className="text-foreground">{Math.max(0, Math.ceil(totalCap * TARGET_PCT / 100) - totalAssigned)}</b>명 남음
                 </div>
@@ -813,11 +943,12 @@ function LodgingsPage() {
                   <div key={building} className="rounded border bg-muted/30 px-3 py-2 text-sm tabular-nums">
                     <div className="font-semibold mb-0.5">{building}</div>
                     <div className="text-xs">정원 <b>{num(cap)}</b>명 / 배정 <b>{num(asg)}</b>명 / 남은 자리 <b className="text-emerald-600">{num(cap - asg)}</b>명</div>
+                    {simulationMode && <div className="text-xs mt-1">사용 {items.filter(l => l.active && (peopleByLodging.get(l.id)?.length ?? 0) > 0).length}/{items.filter(l => l.active).length}개 · 목표 자리 {items.reduce((n,l) => n + (resultRooms.get(l.id)?.targetBeds ?? 0),0)}명</div>}
                   </div>
                 );
               })}
             </div>
-          </Card>
+          </Card>}
 
           {searchHits && (
             <Card className="p-3 space-y-2">
@@ -841,7 +972,7 @@ function LodgingsPage() {
                         >
                           <b>{p.name}</b> → {l?.name ?? "?"}{" "}
                           <span className="text-muted-foreground">
-                            ({churchMap.get(p.church_id)}, {p.gender === "M" ? "남" : "여"})
+                            ({churchMap.get(p.church_id)}, {p.gender === "M" ? "남" : p.gender === "F" || !simulationMode ? "여" : "미확인"})
                           </span>
                         </button>
                       );
@@ -861,7 +992,7 @@ function LodgingsPage() {
                         <b>{p.name}</b>{" "}
                         <span className="text-amber-800 dark:text-amber-200">미배치</span>{" "}
                         <span className="text-muted-foreground">
-                          ({churchMap.get(p.church_id)}, {p.gender === "M" ? "남" : "여"})
+                          ({churchMap.get(p.church_id)}, {p.gender === "M" ? "남" : p.gender === "F" || !simulationMode ? "여" : "미확인"})
                         </span>
                       </span>
                     ))}
@@ -871,7 +1002,7 @@ function LodgingsPage() {
             </Card>
           )}
 
-          {orderEditMode ? (
+          {(!simulationMode || activeScenario) && (orderEditMode ? (
             <section>
               <h2 className="text-base font-semibold mb-2">전체 숙소 순서 편집 ({lodgings.length}개) — 층/건물 경계 없이 자유롭게 이동</h2>
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2">
@@ -894,15 +1025,15 @@ function LodgingsPage() {
                 </div>
               </section>
             ))
-          )}
+          ))}
 
         </div>
 
         {/* RIGHT 30% — Unassigned panel */}
-        <aside className="w-full lg:w-[340px] lg:sticky lg:top-4 lg:self-start">
+        {(!simulationMode || activeScenario) && <aside className="w-full lg:w-[340px] lg:sticky lg:top-4 lg:self-start">
           <Card className="p-3">
             <div className="flex items-center justify-between mb-2">
-              <div className="text-sm font-semibold">미배치 교회</div>
+              <div className="text-sm font-semibold">{simulationMode ? "가상 미배치 교회" : "미배치 교회"}</div>
               <div className="text-xs tabular-nums text-muted-foreground">
                 남 <b className="text-foreground">{unMCount}</b> · 여 <b className="text-foreground">{unFCount}</b>
               </div>
@@ -961,6 +1092,7 @@ function LodgingsPage() {
               selectedKeys={selectedKeys}
               onCardSelect={handleCardSelect}
               selectionSummary={selectionSummary}
+              readOnly={simulationMode}
             />
             <div className="my-3 border-t" />
             <UnassignedSection
@@ -975,14 +1107,17 @@ function LodgingsPage() {
               selectedKeys={selectedKeys}
               onCardSelect={handleCardSelect}
               selectionSummary={selectionSummary}
+              readOnly={simulationMode}
             />
 
 
-            {unassignedGroups.length === 0 && (
+            {simulationMode && !!activeScenario?.result.unassigned.unknown && <p className="mt-3 text-xs text-amber-700 dark:text-amber-300">성별 미확인 {activeScenario.result.unassigned.unknown}명은 가상 배치 제외</p>}
+            {unassignedGroups.length === 0 && (!simulationMode || !activeScenario?.result.unassigned.unknown) && (
               <div className="text-xs text-muted-foreground py-4 text-center">전원 배정 완료 🎉</div>
             )}
           </Card>
-        </aside>
+        </aside>}
+      </div>
       </div>
 
       <Sheet open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
@@ -991,7 +1126,7 @@ function LodgingsPage() {
             <>
               <SheetHeader>
                 <SheetTitle className="flex items-center gap-2">
-                  <GenderBadge gender={selectedLodging.gender} /> {selectedLodging.name}
+                  <GenderBadge gender={displayedGender(selectedLodging)} /> {selectedLodging.name}
                 </SheetTitle>
                 <div className="text-xs text-muted-foreground tabular-nums">
                   {selectedLodging.building} · {selectedLodging.floor} · 정원 {selectedLodging.capacity} / 현재 {selectedPeople.length}
@@ -1006,13 +1141,14 @@ function LodgingsPage() {
                 churchMap={churchMap}
                 search={search}
                 onChanged={() => qc.invalidateQueries({ queryKey: ["lodgings-page"] })}
+                readOnly={simulationMode}
               />
             </>
           )}
         </SheetContent>
       </Sheet>
 
-      <Dialog open={!!pending} onOpenChange={(o) => !o && setPending(null)}>
+      <Dialog open={!simulationMode && !!pending} onOpenChange={(o) => !o && setPending(null)}>
         <DialogContent className="sm:max-w-md">
           {pending && (() => {
             const l = pending.lodging;
@@ -1069,7 +1205,7 @@ function LodgingsPage() {
 
 function UnassignedSection({
   title, tone, groups, churchMap, flipped, setFlipped, onPick,
-  section, selectedKeys, onCardSelect, selectionSummary,
+  section, selectedKeys, onCardSelect, selectionSummary, readOnly = false,
 }: {
   title: string;
   tone: "male" | "female";
@@ -1082,6 +1218,7 @@ function UnassignedSection({
   selectedKeys: Set<string>;
   onCardSelect: (section: "M" | "F", sortedKeys: string[], key: string, e: React.MouseEvent) => void;
   selectionSummary: { count: number; m: number; f: number; total: number } | null;
+  readOnly?: boolean;
 }) {
   const toneCls = tone === "male" ? "lodging-male" : "lodging-female";
   const sortedKeys = groups.map((g) => `${g.churchId}:${g.gender}`);
@@ -1098,6 +1235,10 @@ function UnassignedSection({
           const key = `${g.churchId}:${g.gender}`;
           const isFlipped = flipped === key;
           const isSelected = selectedKeys.has(key);
+          if (readOnly) return <div key={key} className={`h-20 rounded-md border-2 p-2 ${toneCls}`}>
+            <div className="text-xs font-semibold truncate">{churchMap.get(g.churchId) ?? "?"}</div>
+            <div className="mt-1 tabular-nums"><span className="text-lg font-bold">{g.persons.length}</span><span className="text-[10px] text-muted-foreground"> 명</span></div>
+          </div>;
           return (
             <div key={key} className="flip-card h-20">
               <div className={`flip-inner h-full ${isFlipped ? "is-flipped" : ""}`}>
@@ -1160,7 +1301,7 @@ function UnassignedSection({
 }
 
 
-function RoomDetail({ lodging, people, churchMap, onChanged, search }: any) {
+function RoomDetail({ lodging, people, churchMap, onChanged, search, readOnly = false }: any) {
   const [localQ, setLocalQ] = useState("");
   const effectiveQ = (localQ.trim() || (search ?? "").trim());
   const q = effectiveQ;
@@ -1183,11 +1324,13 @@ function RoomDetail({ lodging, people, churchMap, onChanged, search }: any) {
   }, [displayPeople]);
 
   const unassignOne = async (id: string) => {
+    if (readOnly) return;
     await sdb.from("people").update({ lodging_id: null }).eq("id", id);
     toast.success("배정 해제");
     onChanged();
   };
   const unassignGroup = async (churchId: string) => {
+    if (readOnly) return;
     const ids = people.filter((p: any) => p.church_id === churchId).map((p: any) => p.id);
     if (ids.length === 0) return;
     if (!confirm(`${churchMap.get(churchId)} ${ids.length}명을 모두 해제하시겠습니까?`)) return;
@@ -1196,6 +1339,7 @@ function RoomDetail({ lodging, people, churchMap, onChanged, search }: any) {
     onChanged();
   };
   const unassignAll = async () => {
+    if (readOnly) return;
     if (people.length === 0) return;
     if (!confirm(`방 전체 ${people.length}명을 해제하시겠습니까?`)) return;
     await sdb.from("people").update({ lodging_id: null }).eq("lodging_id", lodging.id);
@@ -1223,7 +1367,7 @@ function RoomDetail({ lodging, people, churchMap, onChanged, search }: any) {
             <span className="ml-2 text-primary">— "{q}" 필터: {displayPeople.length}명 / {byChurch.length}개 교회</span>
           )}
         </div>
-        {people.length > 0 && (
+        {!readOnly && people.length > 0 && (
           <Button size="sm" variant="outline" onClick={unassignAll}>전체 해제</Button>
         )}
       </div>
@@ -1237,7 +1381,7 @@ function RoomDetail({ lodging, people, churchMap, onChanged, search }: any) {
         <div key={churchId} className="rounded border bg-background">
           <div className="flex items-center justify-between px-2 py-1.5 border-b bg-muted/30">
             <div className="text-sm font-semibold">{churchMap.get(churchId)} <span className="text-xs text-muted-foreground">({ps.length}명)</span></div>
-            <button onClick={() => unassignGroup(churchId)} className="text-xs text-muted-foreground hover:text-destructive">교회 전체 해제</button>
+            {!readOnly && <button onClick={() => unassignGroup(churchId)} className="text-xs text-muted-foreground hover:text-destructive">교회 전체 해제</button>}
           </div>
           <div className="p-2 space-y-1">
             {ps.map((p: any) => (
@@ -1247,9 +1391,9 @@ function RoomDetail({ lodging, people, churchMap, onChanged, search }: any) {
                   <b>{p.name}</b>
                   {p.note && <span className="text-xs text-muted-foreground">({p.note})</span>}
                 </span>
-                <button onClick={() => unassignOne(p.id)} className="text-muted-foreground hover:text-destructive">
+                {!readOnly && <button onClick={() => unassignOne(p.id)} className="text-muted-foreground hover:text-destructive">
                   <X className="h-4 w-4" />
-                </button>
+                </button>}
               </div>
             ))}
           </div>
@@ -1270,7 +1414,7 @@ function ProgressGauge({
   emphasize?: boolean;
   tone?: "male" | "female";
 }) {
-  const reached = pct >= target;
+  const reached = target > 0 && pct >= target;
   const width = Math.min(100, Math.max(0, pct));
   const barColor = reached
     ? "bg-emerald-500"
@@ -1296,7 +1440,7 @@ function ProgressGauge({
         <div
           className="absolute top-0 bottom-0 w-px bg-foreground/50"
           style={{ left: `${target}%` }}
-          title={`목표 ${target}%`}
+          title={`목표 ${target.toFixed(1)}%`}
         />
       </div>
     </div>

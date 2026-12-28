@@ -1837,6 +1837,236 @@
               ],
               "additionalProperties": false
             }
+          },
+          "simulation": {
+            "type": "object",
+            "properties": {
+              "seasonId": {
+                "type": "string"
+              },
+              "seasonName": {
+                "type": "string"
+              },
+              "rooms": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "building": {
+                      "type": "string"
+                    },
+                    "floor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "gender": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "capacity": {
+                      "type": "number"
+                    },
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "sort_order": {
+                      "type": "number"
+                    },
+                    "note": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "occupied": {
+                      "type": "number"
+                    },
+                    "churches": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "churchId": {
+                            "type": "string"
+                          },
+                          "churchName": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "churchId",
+                          "churchName",
+                          "count"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "building",
+                    "floor",
+                    "gender",
+                    "capacity",
+                    "active",
+                    "sort_order",
+                    "note",
+                    "occupied",
+                    "churches"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "groups": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "churchId": {
+                      "type": "string"
+                    },
+                    "churchName": {
+                      "type": "string"
+                    },
+                    "gender": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "M",
+                            "F"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "churchId",
+                    "churchName",
+                    "gender",
+                    "count"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "actualUnassigned": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "churchId": {
+                      "type": "string"
+                    },
+                    "churchName": {
+                      "type": "string"
+                    },
+                    "gender": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "M",
+                            "F"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "churchId",
+                    "churchName",
+                    "gender",
+                    "count"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "actualAssigned": {
+                "type": "object",
+                "properties": {
+                  "M": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "F": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "unknown": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "M",
+                  "F",
+                  "unknown"
+                ],
+                "additionalProperties": false
+              },
+              "nonLodging": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "seasonId",
+              "seasonName",
+              "rooms",
+              "groups",
+              "actualUnassigned",
+              "actualAssigned",
+              "nonLodging"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -3470,6 +3700,8 @@
     "src/lib/imweb-orders.server.ts": "sha256:bf4705b223b508f14a4cefa10b5c2540c419de2e63400a715f9a5f32d874a019",
     "src/lib/imweb-orders.ts": "sha256:6ee5405e97802036c3312698f10f99b07497b2605752d6a632a77cfcb292bbf5",
     "src/lib/korea-regions.ts": "sha256:54b1aa3a608aa0959185ef3e00111ef542b517a2832b7bde36e0fab84fb7a19e",
+    "src/lib/lodging-simulation.ts": "sha256:d7f6df04b1ef0dd177669054e80a440f2aa45619d38937e3c6238a2a854998c7",
+    "src/lib/lodging-sort.ts": "sha256:797ea2ca2b2a54f7be5f87e9a31138b5fde1f92a201aecc5de981e23309f7192",
     "src/lib/member-categories.ts": "sha256:d73e88681da3607804cf6140fe3c70a376056435d6cc3a38d78b64eb2b37c49f",
     "src/lib/mobile-api.server.ts": "sha256:95411ece0f8baaf573fbf8c8a457b0364a13fbce2f4219a15dd8e8701aa1a00f",
     "src/lib/mobile-quick.server.ts": "sha256:0af2b7221af4f4137009335b2e76a21a10342bab2b39dd086136d6cafe64431c",
@@ -3493,7 +3725,7 @@
     "src/routes/api/public/mobile-churches.ts": "sha256:634356113b5a301209caaea456afd0aa9380f9b2eea530bd35ad3c93d10f9076",
     "src/routes/api/public/mobile-dashboard.ts": "sha256:4edb5dccf74de9f0b4241d852d691921fe042964417c80e7128bde0a3c75af1a",
     "src/routes/api/public/mobile-homepage-orders.ts": "sha256:96adddf85a3eb3c041dace5a3e41fc440712d5652e2866ef2c75fe05a731528c",
-    "src/routes/api/public/mobile-lodgings.ts": "sha256:9a8b4fa8820d6d52b2072c5da65996348dcde2651dbc7a09b8a26b48ad0cc4d9",
+    "src/routes/api/public/mobile-lodgings.ts": "sha256:3d2752af815c36337dd00f66e7fec984aa7def2af4575e8fc022115cf0cf1f65",
     "src/routes/api/public/mobile-notification-history.ts": "sha256:04ff77addb119f250f999585fc021eb8f84345c840f3c93c59c843ce84f4dd01",
     "src/routes/api/public/mobile-onsite.ts": "sha256:1de39af15e7cb12ec36634e725c87ce5e77e37b1636bd51444642576478c7977",
     "src/routes/api/public/mobile-order-tools.ts": "sha256:72d7f8ae239e0365c6feec9a282bf7cd941c79fa62fed78ab7fb9d1f4c8b9b29",

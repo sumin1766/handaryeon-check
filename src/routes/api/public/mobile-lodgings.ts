@@ -3,13 +3,17 @@ import { z } from "zod/v4";
 
 import { apiError, apiGet, apiHandlers, apiPatch, apiPost } from "@/lib/api-route";
 import { adminDb, readAll, readPeopleOfChurches, requireSeason, requireStaff, roleOf, type Db } from "@/lib/mobile-api.server";
+import { groupRegisteredLodging } from "@/lib/lodging-simulation";
+import { sortLodgings } from "@/lib/lodging-sort";
 
 const Gender = z.enum(["M", "F"]);
+const SimulationGroup = z.object({ churchId: z.string(), churchName: z.string(), gender: Gender.nullable(), count: z.number().int().nonnegative() });
+const RoomChurch = z.object({ churchId: z.string(), churchName: z.string(), count: z.number().int().nonnegative() });
 type P = { id: string; church_id: string; gender: string; lodging: boolean; lodging_id: string | null };
 
 async function seasonChurches(db: Db, seasonId: string) {
-  return readAll<{ id: string; name: string }>((from, to) =>
-    db.from("churches").select("id, name").eq("season_id", seasonId).order("id").range(from, to),
+  return readAll<{ id: string; name: string; denomination: string | null }>((from, to) =>
+    db.from("churches").select("id, name, denomination").eq("season_id", seasonId).order("id").range(from, to),
   );
 }
 
@@ -30,19 +34,31 @@ export const Route = createFileRoute("/api/public/mobile-lodgings")({
             churches: z.array(z.object({ churchId: z.string(), churchName: z.string(), count: z.number() })),
           })),
           unassigned: z.array(z.object({ churchId: z.string(), churchName: z.string(), gender: Gender, count: z.number() })),
+          // Additive: installed older apps still receive their original rooms/unassigned.
+          // New clients only run simulations when this complete season snapshot is present.
+          simulation: z.object({
+            seasonId: z.string(), seasonName: z.string(),
+            rooms: z.array(z.object({
+              id: z.string(), name: z.string(), building: z.string(), floor: z.string().nullable(),
+              gender: z.string().nullable(), capacity: z.number(), active: z.boolean(), sort_order: z.number(),
+              note: z.string().nullable(), occupied: z.number(), churches: z.array(RoomChurch),
+            })),
+            groups: z.array(SimulationGroup), actualUnassigned: z.array(SimulationGroup), actualAssigned: z.object({M: z.number().int().nonnegative(), F: z.number().int().nonnegative(), unknown: z.number().int().nonnegative()}), nonLodging: z.number().int().nonnegative(),
+          }).optional(),
         }),
         handler: async ({ userId }) => {
-          roleOf(userId);
+          const role = roleOf(userId);
+          const canSimulate = role === "admin" || role === "staff";
           const db = await adminDb();
           const season = await requireSeason(db);
-          const { data: lodgings, error } = await db.from("lodgings")
-            .select("id, name, building, floor, gender, capacity, sort_order")
-            .eq("season_id", season.id).eq("active", true).order("sort_order").order("id");
-          if (error) throw error;
+          const lodgings = await readAll<{ id: string; name: string; building: string; floor: string | null; gender: string | null; capacity: number; sort_order: number; note: string | null; active: boolean }>((from, to) => {
+            const q = db.from("lodgings").select("id, name, building, floor, gender, capacity, sort_order, note, active").eq("season_id", season.id);
+            return (canSimulate ? q : q.eq("active", true)).order("sort_order").order("id").range(from, to);
+          });
           const churches = await seasonChurches(db, season.id);
           const names = new Map(churches.map((c) => [c.id, c.name]));
-          const people = (await readPeopleOfChurches<P>(db, churches.map((c) => c.id), "id, church_id, gender, lodging, lodging_id"))
-            .filter((p) => p.lodging || p.lodging_id);
+          const allPeople = await readPeopleOfChurches<P>(db, churches.map((c) => c.id), "id, church_id, gender, lodging, lodging_id");
+          const people = allPeople.filter((p) => p.lodging || p.lodging_id);
 
           const groups = new Map<string, { churchId: string; gender: "M" | "F"; count: number }>();
           for (const p of people) {
@@ -53,8 +69,33 @@ export const Route = createFileRoute("/api/public/mobile-lodgings")({
             g.count += 1;
             groups.set(key, g);
           }
+          const labels = new Map(churches.map(c => [c.id, c.denomination ? `${c.name}(${c.denomination})` : c.name]));
+          let simulation: undefined | { seasonId: string; seasonName: string; rooms: Array<typeof lodgings[number] & { occupied: number; churches: { churchId: string; churchName: string; count: number }[] }>; groups: ReturnType<typeof groupRegisteredLodging>["groups"]; actualUnassigned: ReturnType<typeof groupRegisteredLodging>["groups"]; actualAssigned: { M: number; F: number; unknown: number }; nonLodging: number };
+          if (canSimulate) {
+            const { data: settings, error: settingsError } = await db.from("app_settings")
+              .select("lodging_manual_order").eq("season_id", season.id).maybeSingle();
+            if (!settingsError) {
+            const registered = groupRegisteredLodging(allPeople, labels);
+            const actualUnassigned = groupRegisteredLodging(allPeople.filter(p => !p.lodging_id), labels).groups;
+            simulation = {
+              seasonId: season.id, seasonName: season.name,
+              rooms: sortLodgings(lodgings, !!settings?.lodging_manual_order).map(l => {
+                const inside = people.filter(p => p.lodging_id === l.id);
+                const byChurch = new Map<string, number>();
+                for (const p of inside) byChurch.set(p.church_id, (byChurch.get(p.church_id) ?? 0) + 1);
+                return { ...l, occupied: inside.length, churches: [...byChurch].map(([churchId, count]) => ({ churchId, churchName: labels.get(churchId) ?? "", count })) };
+              }),
+              ...registered, actualUnassigned,
+              actualAssigned: {
+                M: allPeople.filter(p => p.lodging_id && p.gender === "M").length,
+                F: allPeople.filter(p => p.lodging_id && p.gender === "F").length,
+                unknown: allPeople.filter(p => p.lodging_id && p.gender !== "M" && p.gender !== "F").length,
+              },
+            };
+            }
+          }
           return {
-            rooms: (lodgings ?? []).map((l) => {
+            rooms: lodgings.filter(l => l.active).map((l) => {
               const inside = people.filter((p) => p.lodging_id === l.id);
               const byChurch = new Map<string, number>();
               for (const p of inside) byChurch.set(p.church_id, (byChurch.get(p.church_id) ?? 0) + 1);
@@ -72,6 +113,7 @@ export const Route = createFileRoute("/api/public/mobile-lodgings")({
             unassigned: [...groups.values()]
               .map((g) => ({ ...g, churchName: names.get(g.churchId) ?? "" }))
               .sort((a, b) => a.churchName.localeCompare(b.churchName, "ko") || a.gender.localeCompare(b.gender)),
+            simulation,
           };
         },
       }),
