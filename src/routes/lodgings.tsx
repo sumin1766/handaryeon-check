@@ -22,7 +22,8 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { downloadRowsAsXlsx } from "@/lib/export-xlsx";
 import { sortLodgings } from "@/lib/lodging-sort";
-import { calculateLodgingSimulation, DEFAULT_LODGING_SIMULATION_RATE, groupRegisteredLodging, projectSimulationPeople, validSimulationRate, calculateEstimatedLodgingGroups, homepageRatioBasis, hasHomepageLodgingSource, hasConfirmedLodgingRatio, type HomepageLodgingSummary, type EstimatedLodgingGroups, type SimulationResult } from "@/lib/lodging-simulation";
+import { calculateLodgingSimulation, type SimulationResult } from "@/lib/lodging-soft-target";
+import { DEFAULT_LODGING_SIMULATION_RATE, groupRegisteredLodging, projectSimulationPeople, validSimulationRate, calculateEstimatedLodgingGroups, homepageRatioBasis, hasHomepageLodgingSource, hasConfirmedLodgingRatio, type HomepageLodgingSummary, type EstimatedLodgingGroups } from "@/lib/lodging-simulation";
 
 // 배치률 1차 목표선 — 필요 시 여기만 조정
 const TARGET_PCT = 80;
@@ -784,7 +785,7 @@ function LodgingsPage() {
           ) : (
             <>남은 {Math.max(0, l.capacity - occupied)}</>
           )}
-          {simulationMode && projectedRoom && <span className="ml-1 font-semibold">· 목표 {projectedRoom.targetBeds}명 ({projectedRoom.targetPct}%)</span>}
+          {simulationMode && projectedRoom && <span className="ml-1 font-semibold">· {projectedRoom.reserve ? "예비실 (0%)" : `1차 목표 ${projectedRoom.targetBeds}명 (${projectedRoom.targetPct}%)`}{projectedRoom.overTarget>0 && <span className="ml-1 text-primary">+{projectedRoom.overTarget}명</span>}</span>}
           {l.note && <span className="ml-1">· {l.note}</span>}
         </div>
       </button>
@@ -835,11 +836,11 @@ function LodgingsPage() {
                   <p className="text-xs text-muted-foreground">홈페이지 신청의 개인별 성별은 알 수 없어 확정 명단의 비율을 그대로 적용한 예상 인원입니다. {homepage.data!.unclassified>0 ? `숙박 여부 미분류 ${homepage.data!.unclassified}명은 제외됩니다.` : ""}</p>
                 </> : homepageAvailable ? <p className="text-sm text-amber-700 dark:text-amber-300">확정 명단 남녀 비율 확인 후 계산 가능{homepage.data!.confirmedUnknown>0?` · 성별 미확인 ${homepage.data!.confirmedUnknown}명 제외`:""} · <Button variant="link" size="sm" disabled={calculating} onClick={()=>changeBasis("roster")}>등록 명단 기준 선택</Button></p> : <p className="text-xs text-muted-foreground">{homepage.isFetching?"최신 홈페이지 신청 조회 중…":homepage.isError?"홈페이지 조회 실패":!homepageAllowed?"활성 시즌 외에는 홈페이지 자료를 사용할 수 없습니다.":"현재 홈페이지 신청 자료 없음"} · 등록 명단 기준으로 별도 계산할 수 있습니다. <Button variant="link" size="sm" disabled={calculating} onClick={()=>changeBasis("roster")}>등록 명단 기준 선택</Button></p>}
               </div>
-              <p className="text-xs text-muted-foreground">사용 가능한 인원은 각 방 정원 × 충원율의 소수점 이하를 버린 값입니다. 닫힌 방·정원 없는 방은 배정하지 않고, 성별 미지정 방은 한 성별만 사용합니다. 성별 지정 방을 우선 사용하고 큰 목표 자리 수부터 채워 최대 배정 인원을 계산합니다. 동일 조건에서 같은 결과를 계산합니다.</p>
+              <p className="text-xs text-muted-foreground">충원율은 상한이 아닌 1차 목표입니다. 각 방의 목표 인원(정원 × 충원율, 소수점 버림)을 먼저 채운 뒤 남은 인원은 실제 정원까지 방별 추가 충원율이 고르게 되도록 배치합니다. 0%는 예비실로, 다른 해당 성별 숙소가 모두 찬 경우 마지막에 사용합니다. 닫힌 방·정원 없는 방은 제외하고 성별 미지정 방은 한 성별만 사용합니다.</p>
               {data && !isError ? <p className="text-sm tabular-nums">실제 등록 숙박 명단 <b>남 {rosterCounts.groups.filter(g => g.gender === "M").reduce((n,g) => n + g.count,0)} · 여 {rosterCounts.groups.filter(g => g.gender === "F").reduce((n,g) => n + g.count,0)} · 성별 미확인 {rosterCounts.groups.filter(g => g.gender == null).reduce((n,g) => n + g.count,0)}</b>명 · 비숙박 등 제외 {rosterCounts.nonLodging}명</p> : <p className="text-sm text-muted-foreground">등록 명단 조회 중 또는 조회 실패</p>}
             </div>
             <div className="rounded border p-3 space-y-2">
-              <RateControl label="전체 충원율" value={allRate} disabled={calculating} onChange={setAllRate} />
+              <RateControl label="전체 1차 목표 충원율" value={allRate} disabled={calculating} onChange={setAllRate} />
               <div className="flex flex-wrap items-center gap-2"><Button variant="outline" disabled={calculating || parseRate(allRate) === null} onClick={applyAllRate}>전체에 적용</Button><span className="text-xs text-muted-foreground">방별 설정도 초기화됩니다.</span></div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -848,10 +849,10 @@ function LodgingsPage() {
                 const buildingValue = ownDraft(buildingDraft, building, String(DEFAULT_LODGING_SIMULATION_RATE));
                 return <div key={building} className="rounded border p-3 space-y-2 bg-muted/20">
                   <div className="font-semibold">{building}<span className="ml-2 text-xs text-muted-foreground">열린 방 {items.length}개</span></div>
-                  <RateControl label={`${building} 충원율`} value={buildingValue} disabled={calculating} onChange={value=>setBuildingRate(building,value)} />
-                  <details className="text-xs"><summary className="cursor-pointer text-muted-foreground">방별 충원율 조정</summary><div className="mt-2 space-y-2">
-                    {items.map(room => <div key={room.id} className="rounded border bg-background p-2 space-y-1"><div>{room.name} · 정원 {room.capacity}명</div><RateControl label={`${building} ${room.name} 충원율`} value={ownDraft(roomDraft,room.id,"")} inherited={buildingValue} disabled={calculating} onChange={value=>setRoomRate(room.id,value)} reset={()=>setRoomRate(room.id,"")} /></div>)}
-                    <p className="text-muted-foreground">빈 칸은 건물 기본 충원율을 따릅니다.</p>
+                  <RateControl label={`${building} 1차 목표 충원율`} value={buildingValue} disabled={calculating} onChange={value=>setBuildingRate(building,value)} />
+                  <details className="text-xs"><summary className="cursor-pointer text-muted-foreground">방별 1차 목표 충원율 조정</summary><div className="mt-2 space-y-2">
+                    {items.map(room => <div key={room.id} className="rounded border bg-background p-2 space-y-1"><div>{room.name} · 정원 {room.capacity}명</div><RateControl label={`${building} ${room.name} 1차 목표 충원율`} value={ownDraft(roomDraft,room.id,"")} inherited={buildingValue} disabled={calculating} onChange={value=>setRoomRate(room.id,value)} reset={()=>setRoomRate(room.id,"")} /></div>)}
+                    <p className="text-muted-foreground">빈 칸은 건물 기본 목표 충원율을 따릅니다. 0%는 예비실입니다.</p>
                   </div></details>
                 </div>;
               })}
@@ -863,11 +864,18 @@ function LodgingsPage() {
               <div className="text-sm text-muted-foreground">계산 기준 {new Date(activeScenario.calculatedAt).toLocaleString("ko-KR")} · {activeScenario.source !== data || activeScenario.manualOrder !== !!settingsRow?.lodging_manual_order || isError || settingsError || (activeScenario.basis==="homepage" && (homepage.isError || activeScenario.homepage !== homepage.data)) ? "최신 조건이 변경되었거나 조회 실패 — 다시 계산해 주세요." : "최신 명단 조회 성공"}</div>
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
                 <div>사용 숙소 <b className="block text-2xl">{activeScenario.result.usedRooms} / {activeScenario.result.openRooms}개</b></div>
-                <div>목표까지 채운 숙소 <b className="block text-2xl">{activeScenario.result.targetFilledRooms}개</b></div>
+                <div>1차 목표 도달 숙소 <b className="block text-2xl">{activeScenario.result.targetFilledRooms}개</b></div>
                 <div>남자 <b className="block text-lg">{activeScenario.result.assigned.M} / {activeScenario.result.total.M}명</b><span>미배치 {activeScenario.result.unassigned.M}명 · 사용 방 {activeScenario.result.byGender.M.usedRooms}개</span></div>
                 <div>여자 <b className="block text-lg">{activeScenario.result.assigned.F} / {activeScenario.result.total.F}명</b><span>미배치 {activeScenario.result.unassigned.F}명 · 사용 방 {activeScenario.result.byGender.F.usedRooms}개</span></div>
               </div>
-              <p className="text-sm">충원율 기준 총 {activeScenario.result.targetBeds}자리 · {activeScenario.estimate ? `홈페이지 예상 인원 ${activeScenario.estimate.male+activeScenario.estimate.female}명 (남 ${activeScenario.estimate.malePercent.toFixed(1)}%, 여 ${(100-activeScenario.estimate.malePercent).toFixed(1)}%)${activeScenario.homepage?.unclassified ? " · 미분류 제외 "+activeScenario.homepage.unclassified+"명" : ""}` : `성별 미확인 ${activeScenario.result.unassigned.unknown}명(배치 제외) · 비숙박 등 제외 ${activeScenario.nonLodging}명`}</p>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded border bg-background p-3 text-sm">
+                <div>1차 목표 인원 <b className="block text-lg">{num(activeScenario.result.targetBeds)}명</b></div>
+                <div>배치 가능 실제 정원 <b className="block text-lg">{num(activeScenario.result.eligiblePhysicalCapacity)}명</b></div>
+                <div>1차 목표 초과 배치 <b className="block text-lg text-primary">{num(activeScenario.result.overTargetPeople)}명</b><span>{activeScenario.result.overTargetRooms}개 방 · 실제 정원 이내</span></div>
+                <div>예비실 사용 <b className="block text-lg">{activeScenario.result.reserveUsedRooms}개</b><span>{num(activeScenario.result.reservePeople)}명</span></div>
+              </div>
+              {activeScenario.result.unassigned.M+activeScenario.result.unassigned.F===0 ? <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">성별이 확인된 인원 전체 배치 가능 (실제 정원 이내)</p> : <p className="text-sm font-semibold text-amber-800 dark:text-amber-200">실제 정원·성별 제한으로 남은 인원 {num(activeScenario.result.unassigned.M+activeScenario.result.unassigned.F)}명</p>}
+              <p className="text-sm"> {activeScenario.estimate ? `홈페이지 예상 인원 ${activeScenario.estimate.male+activeScenario.estimate.female}명 (남 ${activeScenario.estimate.malePercent.toFixed(1)}%, 여 ${(100-activeScenario.estimate.malePercent).toFixed(1)}%)${activeScenario.homepage?.unclassified ? " · 미분류 제외 "+activeScenario.homepage.unclassified+"명" : ""}` : `성별 미확인 ${activeScenario.result.unassigned.unknown}명(배치 제외) · 비숙박 등 제외 ${activeScenario.nonLodging}명`}</p>
             </div> : <p className="text-sm text-muted-foreground">충원율을 정하고 계산을 누르면 아래에 실제 숙소배치와 같은 형태로 가상 결과가 표시됩니다.</p>}
           </Card>
         )}
@@ -962,15 +970,16 @@ function LodgingsPage() {
                 cap={totalCap}
                 pct={pctAll}
                 target={targetAll}
+                softTarget={simulationMode}
                 emphasize
               />
               {(totalCapM > 0 || totalCapF > 0) && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {totalCapM > 0 && (
-                    <ProgressGauge label="남자" assigned={totalAssignedM} cap={totalCapM} pct={pctM} target={genderTarget("M", totalCapM)} tone="male" />
+                    <ProgressGauge label="남자" assigned={totalAssignedM} cap={totalCapM} pct={pctM} target={genderTarget("M", totalCapM)} softTarget={simulationMode} tone="male" />
                   )}
                   {totalCapF > 0 && (
-                    <ProgressGauge label="여자" assigned={totalAssignedF} cap={totalCapF} pct={pctF} target={genderTarget("F", totalCapF)} tone="female" />
+                    <ProgressGauge label="여자" assigned={totalAssignedF} cap={totalCapF} pct={pctF} target={genderTarget("F", totalCapF)} softTarget={simulationMode} tone="female" />
                   )}
                 </div>
               )}
@@ -989,7 +998,7 @@ function LodgingsPage() {
                   <div key={building} className="rounded border bg-muted/30 px-3 py-2 text-sm tabular-nums">
                     <div className="font-semibold mb-0.5">{building}</div>
                     <div className="text-xs">정원 <b>{num(cap)}</b>명 / 배정 <b>{num(asg)}</b>명 / 남은 자리 <b className="text-emerald-600">{num(cap - asg)}</b>명</div>
-                    {simulationMode && <div className="text-xs mt-1">사용 {items.filter(l => l.active && roomOccupied(l.id) > 0).length}/{items.filter(l => l.active).length}개 · 목표 자리 {items.reduce((n,l) => n + (resultRooms.get(l.id)?.targetBeds ?? 0),0)}명</div>}
+                    {simulationMode && <div className="text-xs mt-1">사용 {items.filter(l => l.active && roomOccupied(l.id) > 0).length}/{items.filter(l => l.active).length}개 · 1차 목표 {items.reduce((n,l) => n + (resultRooms.get(l.id)?.targetBeds ?? 0),0)}명 · 목표 초과 {items.reduce((n,l)=>n+(resultRooms.get(l.id)?.overTarget??0),0)}명</div>}
                   </div>
                 );
               })}
@@ -1185,6 +1194,7 @@ function LodgingsPage() {
               </SheetHeader>
               {estimateMode ? <div className="space-y-3 mt-4">
                 <p className="text-sm text-muted-foreground">홈페이지 전체 숙박 신청 기준 예상 인원입니다. 실제 성별·이름·교회별 배정은 확정되지 않았습니다.</p>
+                <div className="rounded border p-2 text-xs">1차 목표 {resultRooms.get(selectedLodging.id)?.targetBeds??0}명 · 실제 정원 {selectedLodging.capacity}명 · 목표 초과 {resultRooms.get(selectedLodging.id)?.overTarget??0}명{resultRooms.get(selectedLodging.id)?.reserve?" · 예비실":""}</div>
                 <div className="rounded border p-4"><div className="text-sm">예상 남자 <b>{num(resultRooms.get(selectedLodging.id)?.groups.filter(g=>g.gender==="M").reduce((n,g)=>n+g.count,0)??0)}명</b></div><div className="text-sm">예상 여자 <b>{num(resultRooms.get(selectedLodging.id)?.groups.filter(g=>g.gender==="F").reduce((n,g)=>n+g.count,0)??0)}명</b></div></div>
               </div> : <RoomDetail
                 lodging={selectedLodging}
@@ -1480,7 +1490,7 @@ function RoomDetail({ lodging, people, churchMap, onChanged, search, readOnly = 
 }
 
 function ProgressGauge({
-  label, assigned, cap, pct, target, emphasize, tone,
+  label, assigned, cap, pct, target, emphasize, tone, softTarget,
 }: {
   label: string;
   assigned: number;
@@ -1489,6 +1499,7 @@ function ProgressGauge({
   target: number;
   emphasize?: boolean;
   tone?: "male" | "female";
+  softTarget?: boolean;
 }) {
   const reached = target > 0 && pct >= target;
   const width = Math.min(100, Math.max(0, pct));
@@ -1504,7 +1515,7 @@ function ProgressGauge({
       <div className={`flex items-baseline justify-between gap-2 tabular-nums ${emphasize ? "text-sm" : "text-xs"}`}>
         <span className="font-semibold">
           {label}
-          {reached && <span className="ml-1.5 text-[10px] rounded bg-emerald-500 text-white px-1.5 py-0.5 align-middle">목표 달성</span>}
+          {reached && <span className="ml-1.5 text-[10px] rounded bg-emerald-500 text-white px-1.5 py-0.5 align-middle">{softTarget?"1차 목표 도달":"목표 달성"}</span>}
         </span>
         <span className="text-muted-foreground">
           <b className="text-foreground">{num(assigned)}</b> / {num(cap)}명 · <b className={reached ? "text-emerald-600" : "text-foreground"}>{pct.toFixed(1)}%</b>
@@ -1516,7 +1527,7 @@ function ProgressGauge({
         <div
           className="absolute top-0 bottom-0 w-px bg-foreground/50"
           style={{ left: `${target}%` }}
-          title={`목표 ${target.toFixed(1)}%`}
+          title={`${softTarget?"1차 목표":"목표"} ${target.toFixed(1)}%`}
         />
       </div>
     </div>
