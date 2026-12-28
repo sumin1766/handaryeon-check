@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { getHomepageLodgingSummary } from "@/lib/imweb-orders.functions";
 import { getSessionPassword } from "@/lib/session-password";
+import { LodgingGenderPlanner } from "@/components/lodging-gender-planner";
 import { AppShell, GenderBadge } from "@/components/app-shell";
 import { useActiveSeason } from "@/lib/use-active-season";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -818,6 +819,7 @@ function LodgingsPage() {
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="숙소배치 모드">
           <Button variant={simulationMode ? "outline" : "default"} size="sm" aria-pressed={!simulationMode} onClick={() => switchView("actual")}>실제 숙소배치</Button>
           <Button variant={simulationMode ? "default" : "outline"} size="sm" aria-pressed={simulationMode} disabled={orderEditMode || saveOrder.isPending || resetOrderAuto.isPending} onClick={() => switchView("simulation")}><Calculator className="h-4 w-4 mr-1" />가상 배치 계산</Button>
+          {!simulationMode && season && homepageAllowed && <LodgingGenderPlanner key={season.id} seasonId={season.id} disabled={orderEditMode || saveOrder.isPending || resetOrderAuto.isPending} onApplied={()=>{void qc.invalidateQueries({queryKey:lodgingsKey}); void refetch();}}/>}
         </div>
         {simulationMode && (
           <Card className="p-4 space-y-4 border-primary/40">

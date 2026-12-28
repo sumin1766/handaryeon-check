@@ -53,6 +53,45 @@ export function addBathCoupon(input: AddBathCouponInput): Promise<AddBathCouponO
   return api.post<AddBathCouponOutput>(`/api/public/mobile-bath-coupons`, input);
 }
 
+export interface ApplyLodgingGenderPlanInput {
+  seasonId: string;
+  /**
+   * @maxItems 3000
+   */
+  rooms: {
+    id: string;
+    name: string;
+    building: string | null;
+    floor: string | null;
+    capacity: number;
+    active: boolean;
+    gender: string | null;
+    occupiedMale: number;
+    occupiedFemale: number;
+    occupiedUnknown: number;
+  }[];
+  /**
+   * @minItems 1
+   * @maxItems 3000
+   */
+  changes: {
+    roomId: string;
+    gender: "M" | "F";
+  }[];
+  demand: {
+    M: number;
+    F: number;
+    unknown: number;
+  };
+  targetPct: number;
+}
+export interface ApplyLodgingGenderPlanOutput {
+  changed: number;
+}
+export function applyLodgingGenderPlan(input: ApplyLodgingGenderPlanInput): Promise<ApplyLodgingGenderPlanOutput> {
+  return api.post<ApplyLodgingGenderPlanOutput>(`/api/public/mobile-lodging-gender-plan`, input);
+}
+
 export interface AssignLodgingInput {
   lodgingId: string;
   churchId: string;
@@ -467,6 +506,21 @@ export interface ListLodgingsOutput {
       unknown: number;
     };
     nonLodging: number;
+    genderPlan?: {
+      rooms: {
+        id: string;
+        name: string;
+        building: string | null;
+        floor: string | null;
+        capacity: number;
+        active: boolean;
+        gender: string | null;
+        occupiedMale: number;
+        occupiedFemale: number;
+        occupiedUnknown: number;
+      }[];
+      applyAvailable: boolean;
+    };
     homepage?: {
       orderCount: number;
       lodging: number;

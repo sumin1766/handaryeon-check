@@ -6,6 +6,8 @@ import { adminDb, readAll, readPeopleOfChurches, requireSeason, requireStaff, ro
 import { readHomepageLodgingSummary } from "@/lib/imweb-orders.server";
 import type { HomepageLodgingSummary } from "@/lib/lodging-simulation";
 import { groupRegisteredLodging } from "@/lib/lodging-simulation";
+import { GenderPlanSnapshotSchema } from "@/lib/lodging-gender-plan-schema";
+import { readGenderPlanSnapshot } from "@/lib/lodging-gender-plan.server";
 import { sortLodgings } from "@/lib/lodging-sort";
 
 const Gender = z.enum(["M", "F"]);
@@ -46,6 +48,7 @@ export const Route = createFileRoute("/api/public/mobile-lodgings")({
               note: z.string().nullable(), occupied: z.number(), churches: z.array(RoomChurch),
             })),
             groups: z.array(SimulationGroup), actualUnassigned: z.array(SimulationGroup), actualAssigned: z.object({M: z.number().int().nonnegative(), F: z.number().int().nonnegative(), unknown: z.number().int().nonnegative()}), nonLodging: z.number().int().nonnegative(),
+            genderPlan: GenderPlanSnapshotSchema.optional(),
             homepage: z.object({orderCount:z.number().int().nonnegative(),lodging:z.number().int().nonnegative(),unclassified:z.number().int().nonnegative(),confirmedMale:z.number().int().nonnegative(),confirmedFemale:z.number().int().nonnegative(),confirmedUnknown:z.number().int().nonnegative()}).optional(),
           }).optional(),
         }),
@@ -73,7 +76,7 @@ export const Route = createFileRoute("/api/public/mobile-lodgings")({
             groups.set(key, g);
           }
           const labels = new Map(churches.map(c => [c.id, c.denomination ? `${c.name}(${c.denomination})` : c.name]));
-          let simulation: undefined | { seasonId: string; seasonName: string; rooms: Array<typeof lodgings[number] & { occupied: number; churches: { churchId: string; churchName: string; count: number }[] }>; groups: ReturnType<typeof groupRegisteredLodging>["groups"]; actualUnassigned: ReturnType<typeof groupRegisteredLodging>["groups"]; actualAssigned: { M: number; F: number; unknown: number }; nonLodging: number; homepage?: HomepageLodgingSummary };
+          let simulation: undefined | { seasonId: string; seasonName: string; rooms: Array<typeof lodgings[number] & { occupied: number; churches: { churchId: string; churchName: string; count: number }[] }>; groups: ReturnType<typeof groupRegisteredLodging>["groups"]; actualUnassigned: ReturnType<typeof groupRegisteredLodging>["groups"]; actualAssigned: { M: number; F: number; unknown: number }; nonLodging: number; homepage?: HomepageLodgingSummary; genderPlan?: Awaited<ReturnType<typeof readGenderPlanSnapshot>> };
           if (canSimulate) {
             const { data: settings, error: settingsError } = await db.from("app_settings")
               .select("lodging_manual_order").eq("season_id", season.id).maybeSingle();
@@ -81,6 +84,8 @@ export const Route = createFileRoute("/api/public/mobile-lodgings")({
             const registered = groupRegisteredLodging(allPeople, labels);
             // A failed or absent homepage read is never presented as zero bookings.
             const homepage = await readHomepageLodgingSummary(db, season.id).catch(() => undefined);
+            const rawGenderPlan = await readGenderPlanSnapshot(db,season.id).catch(()=>undefined);
+            const genderPlan = rawGenderPlan ? {...rawGenderPlan,applyAvailable:role==="admin"&&rawGenderPlan.applyAvailable}:undefined;
             const actualUnassigned = groupRegisteredLodging(allPeople.filter(p => !p.lodging_id), labels).groups;
             simulation = {
               seasonId: season.id, seasonName: season.name,
@@ -90,7 +95,7 @@ export const Route = createFileRoute("/api/public/mobile-lodgings")({
                 for (const p of inside) byChurch.set(p.church_id, (byChurch.get(p.church_id) ?? 0) + 1);
                 return { ...l, occupied: inside.length, churches: [...byChurch].map(([churchId, count]) => ({ churchId, churchName: labels.get(churchId) ?? "", count })) };
               }),
-              ...registered, actualUnassigned, homepage,
+              ...registered, actualUnassigned, homepage, genderPlan,
               actualAssigned: {
                 M: allPeople.filter(p => p.lodging_id && p.gender === "M").length,
                 F: allPeople.filter(p => p.lodging_id && p.gender === "F").length,

@@ -43,6 +43,7 @@ import { Route as ApiPublicMobileChurchRosterRouteImport } from './routes/api/pu
 import { Route as ApiPublicMobileChurchesRouteImport } from './routes/api/public/mobile-churches'
 import { Route as ApiPublicMobileDashboardRouteImport } from './routes/api/public/mobile-dashboard'
 import { Route as ApiPublicMobileHomepageOrdersRouteImport } from './routes/api/public/mobile-homepage-orders'
+import { Route as ApiPublicMobileLodgingGenderPlanRouteImport } from './routes/api/public/mobile-lodging-gender-plan'
 import { Route as ApiPublicMobileLodgingsRouteImport } from './routes/api/public/mobile-lodgings'
 import { Route as ApiPublicMobileNotificationHistoryRouteImport } from './routes/api/public/mobile-notification-history'
 import { Route as ApiPublicMobileOnsiteRouteImport } from './routes/api/public/mobile-onsite'
@@ -233,6 +234,12 @@ const ApiPublicMobileHomepageOrdersRoute =
     path: '/api/public/mobile-homepage-orders',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicMobileLodgingGenderPlanRoute =
+  ApiPublicMobileLodgingGenderPlanRouteImport.update({
+    id: '/api/public/mobile-lodging-gender-plan',
+    path: '/api/public/mobile-lodging-gender-plan',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicMobileLodgingsRoute = ApiPublicMobileLodgingsRouteImport.update({
   id: '/api/public/mobile-lodgings',
   path: '/api/public/mobile-lodgings',
@@ -342,6 +349,7 @@ export interface FileRoutesByFullPath {
   '/api/public/mobile-churches': typeof ApiPublicMobileChurchesRouteWithChildren
   '/api/public/mobile-dashboard': typeof ApiPublicMobileDashboardRoute
   '/api/public/mobile-homepage-orders': typeof ApiPublicMobileHomepageOrdersRoute
+  '/api/public/mobile-lodging-gender-plan': typeof ApiPublicMobileLodgingGenderPlanRoute
   '/api/public/mobile-lodgings': typeof ApiPublicMobileLodgingsRoute
   '/api/public/mobile-notification-history': typeof ApiPublicMobileNotificationHistoryRoute
   '/api/public/mobile-onsite': typeof ApiPublicMobileOnsiteRoute
@@ -391,6 +399,7 @@ export interface FileRoutesByTo {
   '/api/public/mobile-churches': typeof ApiPublicMobileChurchesRouteWithChildren
   '/api/public/mobile-dashboard': typeof ApiPublicMobileDashboardRoute
   '/api/public/mobile-homepage-orders': typeof ApiPublicMobileHomepageOrdersRoute
+  '/api/public/mobile-lodging-gender-plan': typeof ApiPublicMobileLodgingGenderPlanRoute
   '/api/public/mobile-lodgings': typeof ApiPublicMobileLodgingsRoute
   '/api/public/mobile-notification-history': typeof ApiPublicMobileNotificationHistoryRoute
   '/api/public/mobile-onsite': typeof ApiPublicMobileOnsiteRoute
@@ -441,6 +450,7 @@ export interface FileRoutesById {
   '/api/public/mobile-churches': typeof ApiPublicMobileChurchesRouteWithChildren
   '/api/public/mobile-dashboard': typeof ApiPublicMobileDashboardRoute
   '/api/public/mobile-homepage-orders': typeof ApiPublicMobileHomepageOrdersRoute
+  '/api/public/mobile-lodging-gender-plan': typeof ApiPublicMobileLodgingGenderPlanRoute
   '/api/public/mobile-lodgings': typeof ApiPublicMobileLodgingsRoute
   '/api/public/mobile-notification-history': typeof ApiPublicMobileNotificationHistoryRoute
   '/api/public/mobile-onsite': typeof ApiPublicMobileOnsiteRoute
@@ -492,6 +502,7 @@ export interface FileRouteTypes {
     | '/api/public/mobile-churches'
     | '/api/public/mobile-dashboard'
     | '/api/public/mobile-homepage-orders'
+    | '/api/public/mobile-lodging-gender-plan'
     | '/api/public/mobile-lodgings'
     | '/api/public/mobile-notification-history'
     | '/api/public/mobile-onsite'
@@ -541,6 +552,7 @@ export interface FileRouteTypes {
     | '/api/public/mobile-churches'
     | '/api/public/mobile-dashboard'
     | '/api/public/mobile-homepage-orders'
+    | '/api/public/mobile-lodging-gender-plan'
     | '/api/public/mobile-lodgings'
     | '/api/public/mobile-notification-history'
     | '/api/public/mobile-onsite'
@@ -590,6 +602,7 @@ export interface FileRouteTypes {
     | '/api/public/mobile-churches'
     | '/api/public/mobile-dashboard'
     | '/api/public/mobile-homepage-orders'
+    | '/api/public/mobile-lodging-gender-plan'
     | '/api/public/mobile-lodgings'
     | '/api/public/mobile-notification-history'
     | '/api/public/mobile-onsite'
@@ -640,6 +653,7 @@ export interface RootRouteChildren {
   ApiPublicMobileChurchesRoute: typeof ApiPublicMobileChurchesRouteWithChildren
   ApiPublicMobileDashboardRoute: typeof ApiPublicMobileDashboardRoute
   ApiPublicMobileHomepageOrdersRoute: typeof ApiPublicMobileHomepageOrdersRoute
+  ApiPublicMobileLodgingGenderPlanRoute: typeof ApiPublicMobileLodgingGenderPlanRoute
   ApiPublicMobileLodgingsRoute: typeof ApiPublicMobileLodgingsRoute
   ApiPublicMobileNotificationHistoryRoute: typeof ApiPublicMobileNotificationHistoryRoute
   ApiPublicMobileOnsiteRoute: typeof ApiPublicMobileOnsiteRoute
@@ -893,6 +907,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicMobileHomepageOrdersRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/mobile-lodging-gender-plan': {
+      id: '/api/public/mobile-lodging-gender-plan'
+      path: '/api/public/mobile-lodging-gender-plan'
+      fullPath: '/api/public/mobile-lodging-gender-plan'
+      preLoaderRoute: typeof ApiPublicMobileLodgingGenderPlanRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/mobile-lodgings': {
       id: '/api/public/mobile-lodgings'
       path: '/api/public/mobile-lodgings'
@@ -1052,6 +1073,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicMobileChurchesRoute: ApiPublicMobileChurchesRouteWithChildren,
   ApiPublicMobileDashboardRoute: ApiPublicMobileDashboardRoute,
   ApiPublicMobileHomepageOrdersRoute: ApiPublicMobileHomepageOrdersRoute,
+  ApiPublicMobileLodgingGenderPlanRoute: ApiPublicMobileLodgingGenderPlanRoute,
   ApiPublicMobileLodgingsRoute: ApiPublicMobileLodgingsRoute,
   ApiPublicMobileNotificationHistoryRoute:
     ApiPublicMobileNotificationHistoryRoute,

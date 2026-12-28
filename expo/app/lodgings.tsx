@@ -90,7 +90,10 @@ export default function LodgingsScreen() {
       contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: insets.bottom + 32 }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.primary} />}>
       <View style={readable} className="gap-item">
-        {canRelease ? <Button variant="tinted" onPress={() => router.push("/lodging-simulation")}>가상 배치 계산</Button> : null}
+        {canRelease ? <>
+          <Button variant="tinted" onPress={() => router.push("/lodging-simulation")}>가상 배치 계산</Button>
+          <Button variant="tinted" onPress={() => router.push("/lodging-gender-plan")}>층별 숙소 성별 추천</Button>
+        </> : null}
         {failed && !data ? <LoadFailed what="숙소 현황" onRetry={() => void reload()} /> : null}
         {failed && data ? <><Notice>최신 숙소 현황을 불러오지 못했습니다. 이전 자료를 표시합니다. 배치 및 해제 전 새로고침하세요.</Notice><Button variant="tinted" onPress={() => void reload()}>다시 시도</Button></> : null}
         {loading && !data ? <SkeletonRows /> : null}

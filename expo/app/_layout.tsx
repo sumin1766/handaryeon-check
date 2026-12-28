@@ -69,6 +69,7 @@ function AppStack() {
       <Stack.Protected guard={session?.role === "admin" || session?.role === "staff"}>
         <Stack.Screen name="orders" />
         <Stack.Screen name="lodging-simulation" />
+        <Stack.Screen name="lodging-gender-plan" />
         <Stack.Screen name="order-tools" />
         <Stack.Screen name="places" />
         <Stack.Screen name="bath" />

@@ -1,4 +1,5 @@
 import type { ListLodgingsOutput } from "./api.gen";
+import type { GenderPlannerSnapshot } from "./lodging-gender-plan-data";
 import { hasHomepageLodgingSource, type HomepageLodgingSummary, type SimulationGroup, type SimulationRoom, type SimulationResult } from "./lodging-simulation";
 
 type ActualRoom = ListLodgingsOutput["rooms"][number];
@@ -7,6 +8,7 @@ export type BoardRoom = SimulationRoom & {
   churches: { churchId: string; churchName: string; count: number }[];
   targetBeds?: number;
   targetPct?: number;
+  genderRecommendation?: { before: string | null; changed: boolean; locked: boolean };
 };
 export type LodgingSnapshot = {
   seasonId: string;
@@ -17,6 +19,7 @@ export type LodgingSnapshot = {
   actualAssigned: { M: number; F: number; unknown: number };
   nonLodging: number;
   homepage?: HomepageLodgingSummary;
+  genderPlan?: GenderPlannerSnapshot;
 };
 export type LodgingBoardData = ListLodgingsOutput & { simulation?: LodgingSnapshot };
 const nonnegativeInteger = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;

@@ -78,6 +78,186 @@
       }
     },
     {
+      "name": "applyLodgingGenderPlan",
+      "method": "POST",
+      "path": "/api/public/mobile-lodging-gender-plan",
+      "file": "src/routes/api/public/mobile-lodging-gender-plan.ts",
+      "public": false,
+      "input": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "seasonId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+          },
+          "rooms": {
+            "maxItems": 3000,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "building": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "floor": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "capacity": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "active": {
+                  "type": "boolean"
+                },
+                "gender": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "occupiedMale": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "occupiedFemale": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "occupiedUnknown": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "building",
+                "floor",
+                "capacity",
+                "active",
+                "gender",
+                "occupiedMale",
+                "occupiedFemale",
+                "occupiedUnknown"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "changes": {
+            "minItems": 1,
+            "maxItems": 3000,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "roomId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000)$"
+                },
+                "gender": {
+                  "type": "string",
+                  "enum": [
+                    "M",
+                    "F"
+                  ]
+                }
+              },
+              "required": [
+                "roomId",
+                "gender"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "demand": {
+            "type": "object",
+            "properties": {
+              "M": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "F": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "unknown": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "M",
+              "F",
+              "unknown"
+            ],
+            "additionalProperties": false
+          },
+          "targetPct": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "seasonId",
+          "rooms",
+          "changes",
+          "demand",
+          "targetPct"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "changed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "changed"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "assignLodging",
       "method": "POST",
       "path": "/api/public/mobile-lodgings",
@@ -2056,6 +2236,99 @@
                 "minimum": 0,
                 "maximum": 9007199254740991
               },
+              "genderPlan": {
+                "type": "object",
+                "properties": {
+                  "rooms": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "building": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "floor": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "capacity": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "active": {
+                          "type": "boolean"
+                        },
+                        "gender": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "occupiedMale": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "occupiedFemale": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "occupiedUnknown": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "building",
+                        "floor",
+                        "capacity",
+                        "active",
+                        "gender",
+                        "occupiedMale",
+                        "occupiedFemale",
+                        "occupiedUnknown"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "applyAvailable": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "rooms",
+                  "applyAvailable"
+                ],
+                "additionalProperties": false
+              },
               "homepage": {
                 "type": "object",
                 "properties": {
@@ -3746,6 +4019,9 @@
     "src/lib/imweb-orders.server.ts": "sha256:82ef09977e3960751aa7e91a6a8df608332911b2c549e8448263beec3b5ecde4",
     "src/lib/imweb-orders.ts": "sha256:6ee5405e97802036c3312698f10f99b07497b2605752d6a632a77cfcb292bbf5",
     "src/lib/korea-regions.ts": "sha256:54b1aa3a608aa0959185ef3e00111ef542b517a2832b7bde36e0fab84fb7a19e",
+    "src/lib/lodging-gender-plan-schema.ts": "sha256:87b2fd8aea3de28e7caa363b279951dc54904f6822c699726c0c70074c3c0d95",
+    "src/lib/lodging-gender-plan.server.ts": "sha256:8eba1a294bbd11a38df4757fac3315be38f80452777c831dab84a7b83cb372fd",
+    "src/lib/lodging-gender-plan.ts": "sha256:985518043a0a59832c590a53cdd45928895f9edef972ab7da97e3b78b7bc50d4",
     "src/lib/lodging-simulation.ts": "sha256:757be167763085827c8d99ad77e5f75a65811c39bb100cd8a57a1848529360b7",
     "src/lib/lodging-sort.ts": "sha256:797ea2ca2b2a54f7be5f87e9a31138b5fde1f92a201aecc5de981e23309f7192",
     "src/lib/member-categories.ts": "sha256:d73e88681da3607804cf6140fe3c70a376056435d6cc3a38d78b64eb2b37c49f",
@@ -3775,7 +4051,8 @@
     "src/routes/api/public/mobile-churches.ts": "sha256:634356113b5a301209caaea456afd0aa9380f9b2eea530bd35ad3c93d10f9076",
     "src/routes/api/public/mobile-dashboard.ts": "sha256:4edb5dccf74de9f0b4241d852d691921fe042964417c80e7128bde0a3c75af1a",
     "src/routes/api/public/mobile-homepage-orders.ts": "sha256:96adddf85a3eb3c041dace5a3e41fc440712d5652e2866ef2c75fe05a731528c",
-    "src/routes/api/public/mobile-lodgings.ts": "sha256:3295965dd842a825de6c06e6ee7813f2c351a5474a2fd5215f39745080f6a964",
+    "src/routes/api/public/mobile-lodging-gender-plan.ts": "sha256:e83d1ee04a4b826ea5fc1f18e553228d23f80baf0fbed818cf52a9dbfac58396",
+    "src/routes/api/public/mobile-lodgings.ts": "sha256:2eab72108f7961fd112123a1b7b149160ff678aef7c1ba243124fb5aae00da0d",
     "src/routes/api/public/mobile-notification-history.ts": "sha256:04ff77addb119f250f999585fc021eb8f84345c840f3c93c59c843ce84f4dd01",
     "src/routes/api/public/mobile-onsite.ts": "sha256:1de39af15e7cb12ec36634e725c87ce5e77e37b1636bd51444642576478c7977",
     "src/routes/api/public/mobile-order-tools.ts": "sha256:72d7f8ae239e0365c6feec9a282bf7cd941c79fa62fed78ab7fb9d1f4c8b9b29",

@@ -47,6 +47,10 @@ function RoomCard({ room, onPress, dim }: { room: BoardRoom; onPress: () => void
       <Text style={{ color: c.textColor }} className="text-[11px] font-semibold">{genderLabel(room.gender)}</Text>
     </View>
     {!room.active ? <Text className="text-[11px] font-semibold">닫힘</Text> : null}
+    {room.genderRecommendation ? <Text className="text-[11px] font-semibold" style={{ color: c.textColor }}>
+      {room.genderRecommendation.changed ? `${genderLabel(room.genderRecommendation.before)} → ${genderLabel(room.gender)} (추천)` : `${genderLabel(room.gender)} 유지`}
+      {room.genderRecommendation.locked ? " · 배정 잠금" : ""}
+    </Text> : null}
     <View className="flex-row flex-wrap items-baseline gap-inline">
       <Text className="text-[22px] font-bold" style={{ color: over ? colors.destructive : colors.foreground }}>{room.occupied}</Text>
       <Text className="text-[12px]">/ {room.capacity}</Text>
@@ -61,13 +65,31 @@ function RoomCard({ room, onPress, dim }: { room: BoardRoom; onPress: () => void
   </Pressable>;
 }
 
-export function LodgingBoard({ rooms, canChoose, onRoomPress, simulation = false, summary, estimated = false }: {
+function GenderRoomSummary({ rooms }: { rooms: readonly BoardRoom[] }) {
+  const dark = useAppColorScheme() === "dark";
+  const active = rooms.filter(r => r.active);
+  return <View className="flex-row flex-wrap gap-stack">
+    {(["M","F"] as const).map(g => {
+      const next = active.filter(r => r.gender === g);
+      const before = active.filter(r => r.genderRecommendation?.before === g);
+      const capacity = (rs: readonly BoardRoom[]) => rs.reduce((sum,r) => sum+r.capacity,0);
+      const c = tone(g,dark);
+      return <View key={g} style={{flexGrow:1,backgroundColor:c.backgroundColor,borderColor:c.borderColor,borderWidth:1,borderRadius:8,padding:8}}>
+        <Text className="font-bold" style={{color:c.textColor}}>{genderLabel(g)} 추천 {next.length}실 · {capacity(next)}명</Text>
+        <Text variant="caption">현재 {before.length}실 · {capacity(before)}명</Text>
+      </View>
+    })}
+  </View>;
+}
+
+export function LodgingBoard({ rooms, canChoose, onRoomPress, simulation = false, summary, estimated = false, recommendation = false }: {
   rooms: readonly BoardRoom[];
   canChoose?: RoomChoice;
   onRoomPress: (room: BoardRoom) => void;
   simulation?: boolean;
   summary?: { M: number; F: number; unknown?: number; targetBeds?: number };
   estimated?: boolean;
+  recommendation?: boolean;
 }) {
   const [search, setSearch] = useState("");
   const total = boardTotals(rooms);
@@ -77,26 +99,28 @@ export function LodgingBoard({ rooms, canChoose, onRoomPress, simulation = false
   const query = search.trim().toLowerCase();
   const match = (room: BoardRoom) => !query || [room.name, room.building, room.floor, ...room.churches.map(g => g.churchName)].some(t => t?.toLowerCase().includes(query));
   return <View className="gap-item">
-    <Input accessibilityLabel="숙소 또는 교회 검색" placeholder="숙소 / 교회 검색…" value={search} onChangeText={setSearch} />
+    <Input accessibilityLabel={recommendation ? "숙소 검색" : "숙소 또는 교회 검색"} placeholder={recommendation ? "숙소 검색…" : "숙소 / 교회 검색…"} value={search} onChangeText={setSearch} />
     <Group className="gap-item p-inset">
       <View className="flex-row flex-wrap justify-between gap-stack">
         <View><Text variant="caption">전체 정원</Text><Text className="text-[22px] font-bold">{total.capacity.toLocaleString()}명</Text></View>
-        <View><Text variant="caption">배정</Text><Text className="text-[22px] font-bold">{total.occupied.toLocaleString()}명</Text></View>
+        <View><Text variant="caption">{recommendation ? "현재 배정" : "배정"}</Text><Text className="text-[22px] font-bold">{total.occupied.toLocaleString()}명</Text></View>
         <View><Text variant="caption">남은 자리</Text><Text className="text-[22px] font-bold">{(total.capacity - total.occupied).toLocaleString()}명</Text></View>
       </View>
-      <Text variant="caption">사용 방 {total.used} / 열린 방 {total.open}곳</Text>
-      <LodgingGauge label="전체" occupied={total.occupied} capacity={total.capacity} showTarget={!simulation} />
+      {recommendation ? <GenderRoomSummary rooms={rooms} /> : null}
+      <Text variant="caption">{recommendation ? "현재 사용" : "사용"} 방 {total.used} / 열린 방 {total.open}곳</Text>
+      <LodgingGauge label={recommendation ? "현재 전체 배정" : "전체"} occupied={total.occupied} capacity={total.capacity} showTarget={!simulation && !recommendation} />
       {simulation && summary ? <>
         <Text className="text-[13px] font-semibold">{estimated ? "예상 " : ""}남자 {summary.M}명 · 여자 {summary.F}명</Text>
         <Text variant="caption">목표 배정 가능 {summary.targetBeds ?? 0}명{estimated ? "" : ` · 성별 미확인 ${summary.unknown ?? 0}명`}</Text>
       </> : summary ? <Text variant="caption">남녀 실제 배정 인원 · 성별 미확인 {summary.unknown ?? 0}명</Text> : <Text variant="caption">성별별 방 정원 기준 (공용방 별도)</Text>}
-      <LodgingGauge label={summary ? "남자" : "남자 지정 방"} occupied={summary?.M ?? total.M.occupied} capacity={total.M.capacity} gender="M" showTarget={!simulation} />
-      <LodgingGauge label={summary ? "여자" : "여자 지정 방"} occupied={summary?.F ?? total.F.occupied} capacity={total.F.capacity} gender="F" showTarget={!simulation} />
+      <LodgingGauge label={recommendation ? "현재 배정 / 남 추천 정원" : summary ? "남자" : "남자 지정 방"} occupied={summary?.M ?? total.M.occupied} capacity={total.M.capacity} gender="M" showTarget={!simulation && !recommendation} />
+      <LodgingGauge label={recommendation ? "현재 배정 / 여 추천 정원" : summary ? "여자" : "여자 지정 방"} occupied={summary?.F ?? total.F.occupied} capacity={total.F.capacity} gender="F" showTarget={!simulation && !recommendation} />
       {grouped.map(({ name, floors }) => {
         const t = boardTotals(floors.flatMap(f => f.rooms));
         return <View key={name} className="gap-inline rounded-control border border-border p-stack">
           <Text className="text-[14px] font-semibold">{name}</Text>
-          <Text variant="caption">정원 {t.capacity}명 / 배정 {t.occupied}명 / 남은 자리 {t.capacity - t.occupied}명</Text>
+          {recommendation ? <GenderRoomSummary rooms={floors.flatMap(f => f.rooms)} /> : null}
+          <Text variant="caption">정원 {t.capacity}명 / {recommendation ? "현재 배정" : "배정"} {t.occupied}명 / 남은 자리 {t.capacity - t.occupied}명</Text>
         </View>;
       })}
     </Group>
@@ -105,6 +129,7 @@ export function LodgingBoard({ rooms, canChoose, onRoomPress, simulation = false
       <Text accessibilityRole="header" className="text-lg font-bold">{name}</Text>
       {floors.map(f => <View key={f.name} className="gap-stack">
         <Text className="text-[13px] font-semibold text-muted-foreground">{f.name}</Text>
+        {recommendation ? <GenderRoomSummary rooms={f.rooms} /> : null}
         {Array.from({ length: Math.ceil(f.rooms.length / columns) }, (_, i) => (
           <View key={i} className="flex-row gap-stack">
             {f.rooms.slice(i * columns, (i + 1) * columns).map(room => <RoomCard key={room.id} room={room} onPress={() => onRoomPress(room)}
@@ -169,10 +194,15 @@ export function LodgingRoomDetail({ room, onClose, children, simulation = false,
           <LodgingGauge label={genderLabel(room.gender)} occupied={room.occupied} capacity={room.capacity} />
           {room.targetBeds !== undefined ? <Text>목표 {room.targetPct}% · {room.targetBeds}명</Text> : null}
           {room.note ? <Text>{room.note}</Text> : null}
+          {room.genderRecommendation ? <View className="gap-stack rounded-card border border-border p-inset">
+            <Text className="font-semibold">현재 {genderLabel(room.genderRecommendation.before)} → 추천 {genderLabel(room.gender)}</Text>
+            <Text variant="caption">현재 실제 배정 {room.occupied}명 · {room.genderRecommendation.locked ? "배정 인원 성별로 잠금" : "성별 설정 추천"}입니다. 사람을 배정하거나 이동하지 않습니다.</Text>
+          </View> : <>
           <SectionTitle>{estimated ? "가상 배치 예상 인원" : simulation ? "가상 배치 교회" : "배치 교회"}</SectionTitle>
           {room.churches.length ? <Group className="gap-stack p-inset">
             {room.churches.map(group => <View key={group.churchId} className="flex-row items-center justify-between gap-item"><Text className="min-w-0 flex-1">{group.churchName}</Text><Text>{group.count}명</Text></View>)}
           </Group> : <Notice>배치된 인원이 없습니다.</Notice>}
+          </>}
           {children}
         </View> : null}
       </ScrollView>
