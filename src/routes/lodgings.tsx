@@ -3,6 +3,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { getHomepageLodgingSummary } from "@/lib/imweb-orders.functions";
 import { getSessionPassword } from "@/lib/session-password";
 import { LodgingGenderPlanner } from "@/components/lodging-gender-planner";
+import { LodgingToilorReference } from "@/components/lodging-toilor-reference";
+import { summarizeToilorRooms } from "@/lib/lodging-toilor-reference";
 import { AppShell, GenderBadge } from "@/components/app-shell";
 import { useActiveSeason } from "@/lib/use-active-season";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -117,6 +119,9 @@ function LodgingsPage() {
     },
     ...resilientQueryCache<LodgingsPageData>(lodgingsKey),
   });
+
+  // Reference counts are based on current lodging records, never on simulated people.
+  const toilorSummary = useMemo(() => !isError && data ? summarizeToilorRooms(data.lodgings) : undefined, [data, isError]);
 
   // Simulation owns its snapshot; realtime updates never silently alter a calculated result.
   const activeScenario = simulationMode && scenario?.seasonId === season?.id && scenario?.basis === basis ? scenario : null;
@@ -690,6 +695,7 @@ function LodgingsPage() {
     const overBy = over ? occupied - l.capacity : 0;
     const gender = displayedGender(l);
     const projectedRoom = resultRooms.get(l.id);
+    const toilor = !simulationMode && !orderEditMode ? toilorSummary?.knownById.get(l.id) : undefined;
     const cls = gender === "M" ? "lodging-male" : gender === "F" ? "lodging-female" : "lodging-none";
     const isDragOver = dragOver === l.id;
     const canPick = pickMode && (l.capacity ?? 0) - ps.length > 0;
@@ -788,6 +794,7 @@ function LodgingsPage() {
           )}
           {simulationMode && projectedRoom && <span className="ml-1 font-semibold">· {projectedRoom.reserve ? "예비실 (0%)" : `1차 목표 ${projectedRoom.targetBeds}명 (${projectedRoom.targetPct}%)`}{projectedRoom.overTarget>0 && <span className="ml-1 text-primary">+{projectedRoom.overTarget}명</span>}</span>}
           {l.note && <span className="ml-1">· {l.note}</span>}
+          {!simulationMode && !orderEditMode && toilorSummary && <span className="block">{toilor ? `토이론 50m ${toilor.rolls50}개 · 60m ${toilor.rolls60}개` : "토이론 기준 미확인"}</span>}
         </div>
       </button>
     );
@@ -820,6 +827,7 @@ function LodgingsPage() {
           <Button variant={simulationMode ? "outline" : "default"} size="sm" aria-pressed={!simulationMode} onClick={() => switchView("actual")}>실제 숙소배치</Button>
           <Button variant={simulationMode ? "default" : "outline"} size="sm" aria-pressed={simulationMode} disabled={orderEditMode || saveOrder.isPending || resetOrderAuto.isPending} onClick={() => switchView("simulation")}><Calculator className="h-4 w-4 mr-1" />가상 배치 계산</Button>
           {!simulationMode && season && homepageAllowed && <LodgingGenderPlanner key={season.id} seasonId={season.id} disabled={orderEditMode || saveOrder.isPending || resetOrderAuto.isPending} onApplied={()=>{void qc.invalidateQueries({queryKey:lodgingsKey}); void refetch();}}/>}
+          {!simulationMode && !orderEditMode && <LodgingToilorReference seasonName={season.name} summary={toilorSummary} fetching={isFetching} />}
         </div>
         {simulationMode && (
           <Card className="p-4 space-y-4 border-primary/40">
